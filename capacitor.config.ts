@@ -9,8 +9,8 @@ const config: CapacitorConfig = {
   webDir: 'public', // 由於沒有使用 next export，改用 public 避免同步錯誤
 
   server: {
-    // 開發時使用線上網址，發布時改為 undefined
-    url: 'https://sausagemenu-v2.zeabur.app',
+    // App WebView 使用 Railway 上的正式服務
+    url: 'https://sausagemenu-v2-production.up.railway.app',
     cleartext: true,
     // 允許所有 SSL 憑證 (開發用)
     androidScheme: 'https'
