@@ -17,7 +17,7 @@ export default function PrivacyPolicyPage() {
                         </svg>
                     </div>
                     <h1 className="text-3xl font-bold text-stone-800 mb-2">Privacy Policy</h1>
-                    <p className="text-stone-500">Last updated: August 29, 2026</p>
+                    <p className="text-stone-500">Last updated: December 3, 2026</p>
                 </div>
 
                 {/* Content */}
@@ -51,7 +51,7 @@ export default function PrivacyPolicyPage() {
                             </div>
                             <div className="bg-stone-50 rounded-xl p-4">
                                 <h3 className="font-bold text-stone-700 mb-2">📷 Menu Photos</h3>
-                                <p className="text-stone-600 text-sm">Photos are processed by Google Gemini AI for menu translation. Photos are not stored on our servers after processing.</p>
+                                <p className="text-stone-600 text-sm">Photos are processed by Google Gemini AI for menu translation. A photo submitted only for translation is not added to your account library by that action. If you save or share a menu, the saved or shared content may include menu images and translations.</p>
                             </div>
                             <div className="bg-stone-50 rounded-xl p-4">
                                 <h3 className="font-bold text-stone-700 mb-2">📊 Usage Statistics</h3>
@@ -137,7 +137,7 @@ export default function PrivacyPolicyPage() {
                             Data Retention
                         </h2>
                         <p className="text-stone-600 leading-relaxed">
-                            We retain account and usage information while your account is active. Menu photos are processed for translation and are not retained as account photos after processing. Local menu and order history remains on your device until removed or the account is deleted in the app.
+                            We retain account and usage information while your account is active. Saved cloud menus remain until removed or the associated account is deleted. Local menu and order history remains on your device until removed. Shared sessions expire according to the sharing feature. Store transaction records are retained by the billing provider. A pseudonymous subscription record may be retained to restore an active purchase.
                         </p>
                     </section>
 
@@ -148,7 +148,7 @@ export default function PrivacyPolicyPage() {
                             Your Rights
                         </h2>
                         <p className="text-stone-600 leading-relaxed">
-                            You may permanently delete your account directly in SausageMenu by opening Settings, selecting Delete Account, typing DELETE, and confirming. This removes your account, profile, AI usage records, and uploaded cloud menus. You may also contact support with privacy questions.
+                            You may permanently delete your account directly in SausageMenu by opening Settings, selecting Delete Account, typing DELETE, and confirming. This removes your account, profile, AI usage records, and uploaded cloud menus. You can also <a className="font-semibold underline" href="/support#delete-account">request account deletion without the app</a> or <a className="font-semibold underline" href="/support#delete-data">request deletion of selected data without closing your account</a>. See the support page for steps and billing exceptions.
                         </p>
                     </section>
 
@@ -174,7 +174,7 @@ export default function PrivacyPolicyPage() {
                         </p>
                         <div className="bg-orange-50 rounded-xl p-4 border border-orange-100">
                             <p className="text-stone-700 font-medium">📧 Email: bingyoan@gmail.com</p>
-                            <p className="text-stone-700 font-medium mt-1">🌐 Support: https://sausagemenu-v2.zeabur.app/support</p>
+                            <p className="text-stone-700 font-medium mt-1"><a className="underline" href="/support">SausageMenu support / 客服支援</a></p>
                         </div>
                     </section>
 
