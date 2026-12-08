@@ -18,6 +18,10 @@ const LANG_CODE_MAP: Record<string, string> = {
     'Русский': 'ru-RU',
     'Tagalog': 'fil-PH',
     'Bahasa Indonesia': 'id-ID',
+    'Polski': 'pl-PL',
+    'Bahasa Melayu': 'ms-MY',
+    'Italiano': 'it-IT',
+    'Português': 'pt-PT',
 };
 
 /**
@@ -39,7 +43,10 @@ const DETECTED_LANG_MAP: Record<string, string> = {
     'tagalog': 'fil-PH',
     'filipino': 'fil-PH',
     'italian': 'it-IT',
-    'portuguese': 'pt-BR',
+    'portuguese': 'pt-PT',
+    'polish': 'pl-PL',
+    'polski': 'pl-PL',
+    'bahasa melayu': 'ms-MY',
     'arabic': 'ar-SA',
     'hindi': 'hi-IN',
     'malay': 'ms-MY',
