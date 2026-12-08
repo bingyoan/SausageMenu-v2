@@ -1628,6 +1628,7 @@ const App: React.FC = () => {
               cart={combinedMenuCart}
               companionOrderEntries={companionOrders.entries}
               menuData={menuData}
+              uiLanguage={uiLang}
               onClose={() => setCurrentView('ordering')}
               onFinish={handleFinishOrder}
               taxRate={taxRate}
