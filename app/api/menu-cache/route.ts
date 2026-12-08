@@ -192,7 +192,7 @@ export async function GET(req: NextRequest) {
       if (lang) query = query.eq('target_language', lang);
       const { data, error } = await query;
       if (error) throw error;
-      return NextResponse.json({ success: true, menus: toPublicMenus(data || []) });
+      return NextResponse.json({ success: true, menus: await toPublicMenus(data || []) }, { headers: CACHE_HEADERS });
     }
 
     // Search within bounding box based on center+radius (Old Behavior)
