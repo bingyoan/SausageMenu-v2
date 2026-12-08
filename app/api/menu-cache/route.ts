@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getRequestSession } from '@/lib/authSession';
+import { getSupabaseService } from '@/lib/supabase';
+
+const CACHE_HEADERS = { 'Cache-Control': 'private, no-store, max-age=0' };
 
 const getSupabase = () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -122,11 +126,35 @@ export async function GET(req: NextRequest) {
     const lng = parseFloat(searchParams.get('lng') || '0');
     const radiusKm = parseFloat(searchParams.get('radius') || '5');
     const lang = searchParams.get('lang') || '';
-    const viewerId = searchParams.get('viewerId')?.trim().toLowerCase() || null;
-    const toPublicMenus = (items: any[]) => items.map(({ user_id, ...menu }) => ({
-      ...menu,
-      is_owner: Boolean(viewerId && typeof user_id === 'string' && user_id.trim().toLowerCase() === viewerId)
-    }));
+    const session = getRequestSession(req);
+    const viewerEmail = session?.email.trim().toLowerCase() || null;
+    const toPublicMenus = async (items: any[]) => {
+      const menuIds = items.map(item => item.id).filter((id): id is string => typeof id === 'string');
+      const counts = new Map<string, number>();
+      const favorites = new Set<string>();
+
+      if (menuIds.length > 0 && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+        const service = getSupabaseService();
+        const [{ data: countRows, error: countError }, favoriteResult] = await Promise.all([
+          service.from('cached_menu_favorite_counts').select('menu_id, favorite_count').in('menu_id', menuIds),
+          viewerEmail
+            ? service.from('map_menu_favorites').select('menu_id').eq('user_email', viewerEmail).in('menu_id', menuIds)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+        if (countError) throw countError;
+        if (favoriteResult.error) throw favoriteResult.error;
+
+        (countRows || []).forEach((row: any) => counts.set(row.menu_id, Number(row.favorite_count) || 0));
+        (favoriteResult.data || []).forEach((row: any) => favorites.add(row.menu_id));
+      }
+
+      return items.map(({ user_id, ...menu }) => ({
+        ...menu,
+        is_owner: Boolean(viewerEmail && typeof user_id === 'string' && user_id.trim().toLowerCase() === viewerEmail),
+        favorite_count: counts.get(menu.id) || 0,
+        is_favorited: favorites.has(menu.id),
+      }));
+    };
 
     const supabase = getSupabase();
     if (!supabase) return NextResponse.json({ success: false, error: 'Database not initialized' }, { status: 500 });
@@ -142,7 +170,7 @@ export async function GET(req: NextRequest) {
       if (lang) query = query.eq('target_language', lang);
       const { data, error } = await query;
       if (error) throw error;
-      return NextResponse.json({ success: true, menus: toPublicMenus(data || []) });
+      return NextResponse.json({ success: true, menus: await toPublicMenus(data || []) }, { headers: CACHE_HEADERS });
     }
 
     if (searchParams.has('minLat')) {
@@ -190,7 +218,7 @@ export async function GET(req: NextRequest) {
       .filter(item => item.distance <= radiusKm * 1000)
       .sort((a, b) => a.distance - b.distance);
 
-    return NextResponse.json({ success: true, menus: toPublicMenus(results) });
+    return NextResponse.json({ success: true, menus: await toPublicMenus(results) }, { headers: CACHE_HEADERS });
   } catch (err: any) {
     console.error('Menu cache GET error:', err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
