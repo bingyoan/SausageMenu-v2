@@ -249,10 +249,11 @@ export const useMenuLibrary = (userEmail?: string) => {
         menuData: MenuData,
         thumbnailBase64: string,
         targetLanguage: TargetLanguage,
-        location?: GeoLocation
+        location?: GeoLocation,
+        savedMenuId?: string
     ): SavedMenu => {
         const newMenu: SavedMenu = {
-            id: `menu_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+            id: savedMenuId?.trim() || `menu_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
             createdAt: Date.now(),
             updatedAt: Date.now(),
             customName: customName.trim() || menuData.restaurantName || '未命名菜單',
@@ -265,8 +266,9 @@ export const useMenuLibrary = (userEmail?: string) => {
         };
 
         setSavedMenus(prev => {
-            // 限制最大數量，刪除最舊的
-            const updated = [newMenu, ...prev].slice(0, MAX_MENUS);
+            // Stable IDs let map favorites update an existing saved copy instead
+            // of creating duplicates when the user taps again or changes devices.
+            const updated = [newMenu, ...prev.filter(menu => menu.id !== newMenu.id)].slice(0, MAX_MENUS);
             persistMenus(updated);
             return updated;
         });
@@ -291,6 +293,15 @@ export const useMenuLibrary = (userEmail?: string) => {
             persistMenus(updated);
             return updated;
         });
+        if (id.startsWith('map-menu-')) {
+            const cachedMenuId = id.slice('map-menu-'.length);
+            void fetch(`/api/menu-cache/${encodeURIComponent(cachedMenuId)}/favorite`, {
+                method: 'DELETE',
+                credentials: 'include',
+            }).then(response => {
+                if (!response.ok) console.warn('Map favorite could not be removed from the server.');
+            }).catch(error => console.warn('Map favorite could not be removed from the server:', error));
+        }
         if (normalizeEmail(userEmail)) void deleteCloudMenu(id);
     }, [persistMenus, userEmail]);
 
