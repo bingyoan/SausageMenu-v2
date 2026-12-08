@@ -1356,6 +1356,63 @@ const App: React.FC = () => {
     setPendingSavedMenuId(null);
   };
 
+  // ⭐ 收藏地圖上的公開菜單，同步儲存一份到個人菜單庫
+  const handleFavoriteMapMenu = async (id: string): Promise<{ favoriteCount: number } | null> => {
+    try {
+      const response = await fetch(`/api/menu-cache/${encodeURIComponent(id)}/favorite`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        toast.error(response.status === 401
+          ? '登入狀態已過期，請重新登入後收藏。'
+          : data.error || '收藏失敗，請稍後再試。');
+        return null;
+      }
+
+      const menu = data.menu;
+      if (!menu?.menu_data || !Array.isArray(menu.menu_data.items)) {
+        toast.error('菜單資料不完整，暫時無法收藏。');
+        return null;
+      }
+
+      const savedMenuId = `map-menu-${id}`;
+      if (!savedMenus.some(saved => saved.id === savedMenuId)) {
+        const language = Object.values(TargetLanguage).includes(menu.target_language as TargetLanguage)
+          ? menu.target_language as TargetLanguage
+          : uiLang;
+        const location = Number.isFinite(menu.lat) && Number.isFinite(menu.lng)
+          ? { lat: Number(menu.lat), lng: Number(menu.lng) }
+          : undefined;
+        const menuData: MenuData = {
+          items: menu.menu_data.items,
+          originalCurrency: menu.original_currency || '',
+          targetCurrency: menu.target_currency || '',
+          exchangeRate: Number(menu.exchange_rate) || 1,
+          detectedLanguage: menu.detected_language || '',
+          restaurantName: menu.restaurant_name || '',
+          restaurantCategory: menu.restaurant_category || undefined,
+        };
+        saveMenu(
+          menu.restaurant_name || '已收藏菜單',
+          menuData,
+          menu.thumbnail || '',
+          language,
+          location,
+          savedMenuId,
+        );
+      }
+
+      toast.success('已收藏至菜單庫');
+      return { favoriteCount: Number(data.favoriteCount) || 0 };
+    } catch (error) {
+      console.error('[map favorite] request failed:', error);
+      toast.error('網路連線失敗，收藏未完成。');
+      return null;
+    }
+  };
+
   // ⭐ 從地圖選單載入菜單
   const handleSelectMapMenu = async (id: string) => {
     try {
@@ -1661,6 +1718,7 @@ const App: React.FC = () => {
             <MapExplorer
               onClose={() => setCurrentView('welcome')}
               onSelectMenu={handleSelectMapMenu}
+              onFavoriteMenu={handleFavoriteMapMenu}
               targetLanguage={uiLang}
             />
           </motion.div>
