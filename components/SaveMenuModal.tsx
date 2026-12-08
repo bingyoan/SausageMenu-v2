@@ -11,12 +11,13 @@ interface SaveMenuModalProps {
     thumbnailPreview?: string;
     itemCount: number;
     targetLanguage: TargetLanguage;
+    alreadySaved?: boolean;
 }
 
-const TEXTS: Record<string, { title: string; placeholder: string; hint: string; save: string; skip: string; shareMap?: string; addressHint?: string; }> = {
-    '繁體中文': { title: '儲存至菜單庫', placeholder: '輸入菜單名稱...', hint: 'AI 建議名稱', save: '儲存', skip: '跳過', shareMap: '同步分享至探索地圖', addressHint: '輸入餐廳地址...' },
-    '繁體中文-HK': { title: '儲存至菜單庫', placeholder: '輸入菜單名稱...', hint: 'AI 建議名稱', save: '儲存', skip: '跳過', shareMap: '同步分享至探索地圖', addressHint: '輸入餐廳地址...' },
-    'English': { title: 'Save to Menu Library', placeholder: 'Enter menu name...', hint: 'AI suggested', save: 'Save', skip: 'Skip', shareMap: 'Share to Map Explorer', addressHint: 'Enter address...' },
+const TEXTS: Record<string, { title: string; placeholder: string; hint: string; save: string; skip: string; shareMap?: string; addressHint?: string; savedTitle?: string; savedNote?: string; done?: string; later?: string; }> = {
+    '繁體中文': { title: '儲存至菜單庫', placeholder: '輸入菜單名稱...', hint: 'AI 建議名稱', save: '儲存', skip: '跳過', shareMap: '同步分享至探索地圖', addressHint: '輸入餐廳地址...', savedTitle: '已自動儲存至菜單庫', savedNote: '菜單已先加入菜單庫。你可以在此重新命名，或同步分享至探索地圖。', done: '完成', later: '稍後' },
+    '繁體中文-HK': { title: '已自動儲存至餐牌庫', placeholder: '輸入餐牌名稱...', hint: 'AI 建議名稱', save: '儲存', skip: '跳過', shareMap: '同步分享至探索地圖', addressHint: '輸入餐廳地址...', savedTitle: '已自動儲存至餐牌庫', savedNote: '餐牌已先加入餐牌庫。你可以在此重新命名，或同步分享至探索地圖。', done: '完成', later: '稍後' },
+    'English': { title: 'Save to Menu Library', placeholder: 'Enter menu name...', hint: 'AI suggested', save: 'Save', skip: 'Skip', shareMap: 'Share to Map Explorer', addressHint: 'Enter address...', savedTitle: 'Saved to Menu Library', savedNote: 'This menu is already in your library. You can rename it or share it to Map Explorer.', done: 'Done', later: 'Later' },
     '한국어': { title: '메뉴 라이브러리에 저장', placeholder: '메뉴 이름 입력...', hint: 'AI 추천', save: '저장', skip: '건너뛰기', shareMap: '탐색 지도에 공유', addressHint: '주소 입력...' },
     '日本語': { title: 'メニューライブラリに保存', placeholder: 'メニュー名を入力...', hint: 'AI推奨', save: '保存', skip: 'スキップ', shareMap: '探索マップに共有', addressHint: '住所を入力...' },
     'Français': { title: 'Enregistrer dans la bibliothèque', placeholder: 'Entrez le nom du menu...', hint: 'Suggestion IA', save: 'Enregistrer', skip: 'Passer' },
@@ -29,7 +30,7 @@ const TEXTS: Record<string, { title: string; placeholder: string; hint: string; 
     'Bahasa Indonesia': { title: 'Simpan ke Perpustakaan', placeholder: 'Masukkan nama menu...', hint: 'Saran AI', save: 'Simpan', skip: 'Lewati' },
 };
 
-export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, onSave, suggestedName, thumbnailPreview, itemCount, targetLanguage }) => {
+export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, onSave, suggestedName, thumbnailPreview, itemCount, targetLanguage, alreadySaved = false }) => {
     const [customName, setCustomName] = useState('');
     const [shareToMap, setShareToMap] = useState(false);
     const [address, setAddress] = useState('');
@@ -148,10 +149,11 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
                     <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} transition={{ type: 'spring', damping: 25, stiffness: 300 }} className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
                         <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-4 flex items-center justify-between">
-                            <div className="flex items-center gap-2"><BookmarkPlus className="text-white" size={22} /><h2 className="text-white font-bold text-lg">{t.title}</h2></div>
+                            <div className="flex items-center gap-2"><BookmarkPlus className="text-white" size={22} /><h2 className="text-white font-bold text-lg">{alreadySaved ? (t.savedTitle || 'Saved to Menu Library') : t.title}</h2></div>
                             <button onClick={onClose} className="text-white/80 hover:text-white p-1 rounded-full hover:bg-white/20 transition-colors"><X size={20} /></button>
                         </div>
                         <div className="p-5 space-y-4">
+                            {alreadySaved && <p className="text-sm text-gray-600">{t.savedNote || 'This menu is already saved. You can rename it or share it.'}</p>}
                             {thumbnailPreview && (
                                 <div className="relative w-full h-32 bg-gray-100 rounded-xl overflow-hidden">
                                     <img src={`data:image/jpeg;base64,${thumbnailPreview}`} alt="Menu preview" className="w-full h-full object-cover" />
@@ -259,10 +261,10 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
                             </div>
 
                             <div className="flex gap-3 pt-2">
-                                <button onClick={onClose} disabled={isProcessing} className="flex-1 py-3 px-4 border-2 border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-50">{t.skip}</button>
+                                <button onClick={onClose} disabled={isProcessing} className="flex-1 py-3 px-4 border-2 border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-colors disabled:opacity-50">{alreadySaved ? (t.later || 'Later') : t.skip}</button>
                                 <button onClick={handleSave} disabled={isProcessing} className="flex-1 py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 hover:from-amber-600 hover:to-orange-600 transition-colors shadow-lg shadow-amber-500/30 disabled:opacity-50">
                                     {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
-                                    {t.save}
+                                    {alreadySaved ? (t.done || 'Done') : t.save}
                                 </button>
                             </div>
                         </div>
