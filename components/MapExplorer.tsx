@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, ArrowLeft, Search, Eye, ChevronRight, Navigation, Utensils, Globe, RefreshCw, Clock, Trash2 } from 'lucide-react';
+import { MapPin, ArrowLeft, Search, Eye, ChevronRight, Navigation, Utensils, Globe, RefreshCw, Clock, Trash2, Bookmark, BookmarkCheck } from 'lucide-react';
 import { SausageDogLogo } from './DachshundAssets';
 import { TargetLanguage } from '../types';
 import { getDeviceLocation } from '../services/deviceLocation';
@@ -26,11 +26,14 @@ interface CachedMenuItem {
   thumbnail?: string;
   distance?: number;
   is_owner?: boolean;
+  favorite_count?: number;
+  is_favorited?: boolean;
 }
 
 interface MapExplorerProps {
   onClose: () => void;
   onSelectMenu: (menuId: string) => void;
+  onFavoriteMenu: (menuId: string) => Promise<{ favoriteCount: number } | null>;
   targetLanguage: TargetLanguage;
 }
 
@@ -56,6 +59,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     daysAgo: '天前',
     hoursAgo: '小時前',
     justNow: '剛剛',
+    favoriteCountLabel: '已被收藏',
+    favoriteCountSuffix: '次',
+    favoriteAction: '收藏',
+    favoritedAction: '已收藏',
+    savingFavorite: '收藏中',
   },
   'English': {
     title: 'Nearby Menus',
@@ -77,6 +85,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     daysAgo: 'days ago',
     hoursAgo: 'hours ago',
     justNow: 'just now',
+    favoriteCountLabel: 'Saved',
+    favoriteCountSuffix: 'times',
+    favoriteAction: 'Save',
+    favoritedAction: 'Saved',
+    savingFavorite: 'Saving',
   },
   '日本語': {
     title: '近くのメニュー',
@@ -98,6 +111,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     daysAgo: '日前',
     hoursAgo: '時間前',
     justNow: 'たった今',
+    favoriteCountLabel: '保存',
+    favoriteCountSuffix: '回',
+    favoriteAction: '保存',
+    favoritedAction: '保存済み',
+    savingFavorite: '保存中',
   },
   '한국어': {
     title: '주변 메뉴',
@@ -119,6 +137,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     daysAgo: '일 전',
     hoursAgo: '시간 전',
     justNow: '방금',
+    favoriteCountLabel: '저장됨',
+    favoriteCountSuffix: '회',
+    favoriteAction: '저장',
+    favoritedAction: '저장됨',
+    savingFavorite: '저장 중',
   },
 };
 
@@ -136,8 +159,9 @@ function formatDistance(meters: number, t: Record<string, string>): string {
   return `${(meters / 1000).toFixed(1)}${t.kmAway}`;
 }
 
-export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu, targetLanguage }) => {
+export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu, onFavoriteMenu, targetLanguage }) => {
   const [menus, setMenus] = useState<CachedMenuItem[]>([]);
+  const [savingFavoriteIds, setSavingFavoriteIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<'nearby' | 'latest' | 'popular'>('nearby');
@@ -161,7 +185,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     try {
       const params = new URLSearchParams();
       params.set('lang', targetLanguage as string);
-      if (currentUserId) params.set('viewerId', currentUserId);
       if (lat && lng) {
         params.set('lat', lat.toString());
         params.set('lng', lng.toString());
@@ -176,7 +199,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
       console.error('Failed to fetch menus:', err);
     }
     setLoading(false);
-  }, [currentUserId, targetLanguage]);
+  }, [targetLanguage]);
 
   const fetchMenusMap = useCallback(async (bounds: {minLat: number, maxLat: number, minLng: number, maxLng: number}) => {
     mapRequestRef.current?.abort();
@@ -207,7 +230,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
         setLoading(false);
       }
     }
-  }, [currentUserId, targetLanguage]);
+  }, [targetLanguage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -294,6 +317,27 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     setIsSearchingLocation(false);
   };
 
+  const handleFavoriteSelectedMapMenu = async (event: React.MouseEvent, id: string) => {
+    event.stopPropagation();
+    if (savingFavoriteIds.has(id) || menus.some(menu => menu.id === id && (menu.is_owner || menu.is_favorited))) return;
+
+    setSavingFavoriteIds(prev => new Set(prev).add(id));
+    try {
+      const result = await onFavoriteMenu(id);
+      if (result) {
+        setMenus(prev => prev.map(menu => menu.id === id
+          ? { ...menu, is_favorited: true, favorite_count: result.favoriteCount }
+          : menu));
+      }
+    } finally {
+      setSavingFavoriteIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  };
+
   const handleDeleteSelectedMapMenu = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm('確定要從探索地圖上永久刪除這份公開菜單嗎？ (Are you sure you want to delete this public menu?)')) return;
@@ -317,7 +361,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     .filter(m => !searchQuery || m.restaurant_name.toLowerCase().includes(searchQuery.toLowerCase()) || m.address.toLowerCase().includes(searchQuery.toLowerCase()))
     .sort((a, b) => {
       if (sortMode === 'nearby') return (a.distance ?? 99999) - (b.distance ?? 99999);
-      if (sortMode === 'popular') return (b.view_count || 0) - (a.view_count || 0);
+      if (sortMode === 'popular') return (b.favorite_count || 0) - (a.favorite_count || 0) || (b.view_count || 0) - (a.view_count || 0);
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
 
@@ -457,6 +501,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
               transition={{ delay: i * 0.03 }}
               onClick={() => onSelectMenu(menu.id)}
               onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
                 if (event.key === 'Enter' || event.key === ' ') onSelectMenu(menu.id);
               }}
               role="button"
@@ -483,6 +528,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
                   <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
                     {menu.item_count} {t.dishes}
                   </span>
+                  <span className="text-[10px] text-amber-600 flex items-center gap-0.5" aria-label={`${t.favoriteCountLabel} ${menu.favorite_count || 0} ${t.favoriteCountSuffix}`}>
+                    <Bookmark size={10} /> {t.favoriteCountLabel}{menu.favorite_count || 0}{t.favoriteCountSuffix}
+                  </span>
                   <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
                     <Eye size={10} /> {menu.view_count || 0}
                   </span>
@@ -499,11 +547,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
                     {formatDistance(menu.distance, t)}
                   </span>
                 )}
-                {menu.is_owner && currentUserId ? (
+                {menu.is_owner ? (
                   <button
                     onClick={(e) => handleDeleteSelectedMapMenu(e, menu.id)}
                     className="p-1.5 bg-red-50 text-red-500 rounded-full hover:bg-red-100 transition-colors"
                     title="刪除"
+                    aria-label="刪除此公開菜單"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -512,6 +561,19 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
                     <span className="text-[10px] font-bold text-gray-300 bg-gray-50 px-2 py-0.5 rounded-full">
                       {menu.original_currency}
                     </span>
+                    <button
+                      type="button"
+                      onClick={(event) => void handleFavoriteSelectedMapMenu(event, menu.id)}
+                      disabled={menu.is_favorited || savingFavoriteIds.has(menu.id)}
+                      className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700 hover:bg-amber-100 disabled:cursor-default disabled:opacity-75"
+                      aria-label={menu.is_favorited ? t.favoritedAction : t.favoriteAction}
+                      title={menu.is_favorited ? t.favoritedAction : t.favoriteAction}
+                    >
+                      {menu.is_favorited
+                        ? <BookmarkCheck size={13} />
+                        : <Bookmark size={13} />}
+                      <span>{savingFavoriteIds.has(menu.id) ? t.savingFavorite : menu.is_favorited ? t.favoritedAction : t.favoriteAction}</span>
+                    </button>
                     <ChevronRight size={16} className="text-gray-300" />
                   </>
                 )}
