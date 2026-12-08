@@ -28,6 +28,7 @@ interface CachedMenuItem {
   is_owner?: boolean;
   favorite_count?: number;
   is_favorited?: boolean;
+  favorited_at?: string;
 }
 
 interface MapExplorerProps {
@@ -64,6 +65,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     favoriteAction: '收藏',
     favoritedAction: '已收藏',
     savingFavorite: '收藏中',
+    myFavorites: '我的收藏',
+    noFavorites: '尚未收藏菜單',
+    noFavoritesSub: '點擊菜單旁的收藏按鈕，就能在這裡快速找到。',
+    signInToViewFavorites: '請重新登入後查看我的收藏。',
+    favoriteLoadError: '目前無法載入收藏，請稍後重試。',
   },
   'English': {
     title: 'Nearby Menus',
@@ -90,6 +96,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     favoriteAction: 'Save',
     favoritedAction: 'Saved',
     savingFavorite: 'Saving',
+    myFavorites: 'My favorites',
+    noFavorites: 'No saved menus yet',
+    noFavoritesSub: 'Tap Save on a menu to find it here later.',
+    signInToViewFavorites: 'Please sign in again to view your favorites.',
+    favoriteLoadError: 'Favorites could not be loaded. Please try again.',
   },
   '日本語': {
     title: '近くのメニュー',
@@ -116,6 +127,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     favoriteAction: '保存',
     favoritedAction: '保存済み',
     savingFavorite: '保存中',
+    myFavorites: 'お気に入り',
+    noFavorites: '保存したメニューはありません',
+    noFavoritesSub: 'メニューの保存ボタンから追加できます。',
+    signInToViewFavorites: '再ログインしてお気に入りを表示してください。',
+    favoriteLoadError: 'お気に入りを読み込めませんでした。再試行してください。',
   },
   '한국어': {
     title: '주변 메뉴',
@@ -142,6 +158,11 @@ const MAP_TRANSLATIONS: Record<string, Record<string, string>> = {
     favoriteAction: '저장',
     favoritedAction: '저장됨',
     savingFavorite: '저장 중',
+    myFavorites: '내 즐겨찾기',
+    noFavorites: '저장한 메뉴가 없습니다',
+    noFavoritesSub: '메뉴의 저장 버튼을 눌러 추가하세요.',
+    signInToViewFavorites: '다시 로그인한 뒤 즐겨찾기를 확인하세요.',
+    favoriteLoadError: '즐겨찾기를 불러오지 못했습니다. 다시 시도하세요.',
   },
 };
 
@@ -162,6 +183,10 @@ function formatDistance(meters: number, t: Record<string, string>): string {
 export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu, onFavoriteMenu, targetLanguage }) => {
   const [menus, setMenus] = useState<CachedMenuItem[]>([]);
   const [savingFavoriteIds, setSavingFavoriteIds] = useState<Set<string>>(new Set());
+  const [showMyFavorites, setShowMyFavorites] = useState(false);
+  const [myFavorites, setMyFavorites] = useState<CachedMenuItem[]>([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [favoritesError, setFavoritesError] = useState('');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<'nearby' | 'latest' | 'popular'>('nearby');
@@ -201,6 +226,30 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     setLoading(false);
   }, [targetLanguage]);
 
+  const fetchMyFavorites = useCallback(async () => {
+    setFavoritesLoading(true);
+    setFavoritesError('');
+    try {
+      const response = await fetch('/api/menu-cache?favorites=mine', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) {
+        setMyFavorites([]);
+        setFavoritesError(response.status === 401 ? t.signInToViewFavorites : t.favoriteLoadError);
+        return;
+      }
+      setMyFavorites(Array.isArray(data.menus) ? data.menus : []);
+    } catch (error) {
+      console.error('Failed to fetch saved menus:', error);
+      setMyFavorites([]);
+      setFavoritesError(t.favoriteLoadError);
+    } finally {
+      setFavoritesLoading(false);
+    }
+  }, [t.favoriteLoadError, t.signInToViewFavorites]);
+
   const fetchMenusMap = useCallback(async (bounds: {minLat: number, maxLat: number, minLng: number, maxLng: number}) => {
     mapRequestRef.current?.abort();
     const controller = new AbortController();
@@ -209,7 +258,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     try {
       const params = new URLSearchParams();
       params.set('lang', targetLanguage as string);
-      if (currentUserId) params.set('viewerId', currentUserId);
       params.set('minLat', bounds.minLat.toString());
       params.set('maxLat', bounds.maxLat.toString());
       params.set('minLng', bounds.minLng.toString());
@@ -338,6 +386,18 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     }
   };
 
+  const handleToggleMyFavorites = () => {
+    if (showMyFavorites) {
+      setShowMyFavorites(false);
+      setFavoritesError('');
+      if (userLocation) void fetchMenus(userLocation.lat, userLocation.lng);
+      else void fetchMenus();
+      return;
+    }
+    setShowMyFavorites(true);
+    void fetchMyFavorites();
+  };
+
   const handleDeleteSelectedMapMenu = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!confirm('確定要從探索地圖上永久刪除這份公開菜單嗎？ (Are you sure you want to delete this public menu?)')) return;
@@ -357,9 +417,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
     }
   };
 
-  const sortedMenus = [...menus]
+  const activeMenus = showMyFavorites ? myFavorites : menus;
+  const listLoading = showMyFavorites ? favoritesLoading : loading;
+  const sortedMenus = [...activeMenus]
     .filter(m => !searchQuery || m.restaurant_name.toLowerCase().includes(searchQuery.toLowerCase()) || m.address.toLowerCase().includes(searchQuery.toLowerCase()))
     .sort((a, b) => {
+      if (showMyFavorites && sortMode !== 'popular') return new Date(b.favorited_at || b.created_at).getTime() - new Date(a.favorited_at || a.created_at).getTime();
       if (sortMode === 'nearby') return (a.distance ?? 99999) - (b.distance ?? 99999);
       if (sortMode === 'popular') return (b.favorite_count || 0) - (a.favorite_count || 0) || (b.view_count || 0) - (a.view_count || 0);
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -378,7 +441,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
             <p className="text-xs text-gray-400">{t.subtitle}</p>
           </div>
           <button
-            onClick={() => userLocation ? fetchMenus(userLocation.lat, userLocation.lng) : fetchMenus()}
+            onClick={() => showMyFavorites ? void fetchMyFavorites() : userLocation ? fetchMenus(userLocation.lat, userLocation.lng) : fetchMenus()}
             className="p-2 bg-emerald-50 rounded-full text-emerald-600 hover:bg-emerald-100"
           >
             <RefreshCw size={18} />
@@ -388,10 +451,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
         {/* Interactive Map */}
         <div className="mx-4 mb-3 rounded-2xl h-[45vh] relative overflow-hidden shadow-sm border-2 border-emerald-100/50 bg-gray-50">
           <DynamicMap 
-            menus={menus}
+            menus={activeMenus}
             userLocation={userLocation}
             onSelectMenu={onSelectMenu}
-            onBoundsChange={fetchMenusMap}
+            onBoundsChange={(bounds) => { if (!showMyFavorites) void fetchMenusMap(bounds); }}
             loadMenus={locationResolved}
             targetCenter={targetCenter}
           />
@@ -458,12 +521,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
         </div>
 
         {/* Sort Tabs */}
-        <div className="px-4 pb-2 flex gap-2">
+        <div className="px-4 pb-2 flex gap-2 overflow-x-auto">
           {(['nearby', 'latest', 'popular'] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setSortMode(mode)}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+              className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
                 sortMode === mode
                   ? 'bg-emerald-500 text-white shadow-sm'
                   : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
@@ -474,12 +537,23 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
               {mode === 'popular' && <span>{t.popular}</span>}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={handleToggleMyFavorites}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+              showMyFavorites ? 'bg-amber-500 text-white shadow-sm' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+            }`}
+            aria-pressed={showMyFavorites}
+          >
+            <BookmarkCheck size={14} />
+            {t.myFavorites}{myFavorites.length > 0 ? ` (${myFavorites.length})` : ''}
+          </button>
         </div>
       </div>
 
       {/* Menu List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {loading ? (
+        {listLoading ? (
           <div className="flex flex-col items-center justify-center py-16">
             <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}>
               <RefreshCw size={32} className="text-emerald-500" />
@@ -489,8 +563,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = ({ onClose, onSelectMenu,
         ) : sortedMenus.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16">
             <SausageDogLogo className="w-32 h-20 opacity-30 mb-4" />
-            <h3 className="text-lg font-black text-gray-300 mb-1">{t.noResults}</h3>
-            <p className="text-sm text-gray-400">{t.noResultsSub}</p>
+            <h3 className="text-lg font-black text-gray-300 mb-1">{showMyFavorites ? favoritesError || t.noFavorites : t.noResults}</h3>
+            <p className="text-sm text-gray-400">{showMyFavorites ? (favoritesError ? '' : t.noFavoritesSub) : t.noResultsSub}</p>
           </div>
         ) : (
           sortedMenus.map((menu, i) => (
