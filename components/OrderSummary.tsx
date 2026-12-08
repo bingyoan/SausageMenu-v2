@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { X, Home, Users, Download } from 'lucide-react';
-import { Cart, MenuData, CartItem } from '../types';
+import React, { useEffect, useState } from 'react';
+import { X, Home, Users, Download, Volume2 } from 'lucide-react';
+import { Cart, MenuData, CartItem, TargetLanguage } from '../types';
+import { useTTS } from '../hooks/useTTS';
+import { getOrderAssistancePhrase } from '../lib/orderAssistancePhrase';
 import { SausageDogLogo } from './DachshundAssets';
 import { AdPopup } from './AdPopup';
 import html2canvas from 'html2canvas';
@@ -9,6 +11,26 @@ import type { CompanionOrderEntry } from '../lib/companionShare';
 
 // Reserved advertising placement. Enable explicitly when a new campaign is ready.
 const ORDER_EXIT_AD_ENABLED = process.env.NEXT_PUBLIC_ORDER_EXIT_AD_ENABLED === 'true';
+
+const ORDER_ASSISTANCE_BUTTON_LABELS: Partial<Record<TargetLanguage, { play: string; stop: string }>> = {
+    [TargetLanguage.ChineseTW]: { play: '播放給店員聽', stop: '停止播放' },
+    [TargetLanguage.ChineseHK]: { play: '播放給店員聽', stop: '停止播放' },
+    [TargetLanguage.English]: { play: 'Play this for the server', stop: 'Stop playback' },
+    [TargetLanguage.Japanese]: { play: '店員さんに聞かせる', stop: '再生を停止' },
+    [TargetLanguage.Korean]: { play: '직원에게 들려주기', stop: '재생 중지' },
+    [TargetLanguage.French]: { play: 'Lire au personnel', stop: 'Arrêter la lecture' },
+    [TargetLanguage.Spanish]: { play: 'Reproducir para el personal', stop: 'Detener reproducción' },
+    [TargetLanguage.Thai]: { play: 'เล่นให้พนักงานฟัง', stop: 'หยุดเล่น' },
+    [TargetLanguage.Vietnamese]: { play: 'Phát cho nhân viên nghe', stop: 'Dừng phát' },
+    [TargetLanguage.German]: { play: 'Dem Personal vorspielen', stop: 'Wiedergabe stoppen' },
+    [TargetLanguage.Russian]: { play: 'Включить для официанта', stop: 'Остановить воспроизведение' },
+    [TargetLanguage.Filipino]: { play: 'I-play para sa staff', stop: 'Itigil ang playback' },
+    [TargetLanguage.Indonesian]: { play: 'Putar untuk pelayan', stop: 'Hentikan pemutaran' },
+    [TargetLanguage.Polish]: { play: 'Odtwórz dla obsługi', stop: 'Zatrzymaj odtwarzanie' },
+    [TargetLanguage.Malay]: { play: 'Mainkan untuk pelayan', stop: 'Hentikan main balik' },
+    [TargetLanguage.Italian]: { play: 'Riproduci per il personale', stop: 'Interrompi la riproduzione' },
+    [TargetLanguage.Portuguese]: { play: 'Reproduzir para o atendimento', stop: 'Parar reprodução' },
+};
 
 interface OrderSummaryProps {
     cart: Cart;
@@ -19,6 +41,7 @@ interface OrderSummaryProps {
     taxRate: number;
     serviceRate: number;
     hidePrice?: boolean;
+    uiLanguage?: TargetLanguage;
 }
 
 export const OrderSummary: React.FC<OrderSummaryProps> = ({
@@ -29,12 +52,17 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
     onFinish,
     taxRate,
     serviceRate,
-    hidePrice = false
+    hidePrice = false,
+    uiLanguage = TargetLanguage.ChineseTW
 }) => {
     const [personCount, setPersonCount] = useState(1);
     const [paidBy, setPaidBy] = useState('');
     const [showAd, setShowAd] = useState(false);
     const [pendingAction, setPendingAction] = useState<'close' | 'finish' | null>(null);
+    const { speak, stop, isSpeaking } = useTTS();
+    const assistancePhrase = getOrderAssistancePhrase(menuData.detectedLanguage);
+    const assistanceButtonLabels = ORDER_ASSISTANCE_BUTTON_LABELS[uiLanguage] || ORDER_ASSISTANCE_BUTTON_LABELS[TargetLanguage.ChineseTW]!;
+    useEffect(() => () => stop(), [stop]);
     const cartItems = Object.values(cart) as CartItem[];
     const companionByItem = new Map<string, Map<string, number>>();
     companionOrderEntries.filter(entry => !!entry.confirmed_at && entry.quantity > 0).forEach(entry => {
@@ -134,6 +162,19 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
 
                 {/* Scrollable Content */}
                 <div className="flex-1 overflow-y-auto p-4 pb-20">
+                    <div className="mx-auto mb-5 w-full max-w-sm rounded-2xl border border-orange-200/70 bg-orange-50 p-4">
+                        <button
+                            type="button"
+                            onClick={() => isSpeaking ? stop() : speak(assistancePhrase.text, assistancePhrase.speechLanguage)}
+                            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-orange-600"
+                        >
+                            <Volume2 size={18} />
+                            {isSpeaking ? assistanceButtonLabels.stop : assistanceButtonLabels.play}
+                        </button>
+                        <p className="mt-3 text-center text-sm leading-relaxed text-gray-700">
+                            {assistancePhrase.text}
+                        </p>
+                    </div>
                     <div id="receipt-view" className="bg-white text-black p-6 rounded-none shadow-sm border border-gray-200 relative overflow-hidden mb-6 mx-auto max-w-sm font-mono">
                         {/* Jagged Edge Top */}
                         <div className="absolute top-0 left-0 right-0 h-4 bg-[radial-gradient(circle,transparent_50%,#fff_50%)] bg-[length:20px_20px] rotate-180 -mt-2"></div>
