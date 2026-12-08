@@ -153,7 +153,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   'tagalog': 'tl',
   'filipino': 'tl',
   'tagalog language': 'tl',
-  'tagalog': 'tl',
   'id': 'id',
   'id-id': 'id',
   'indonesian': 'id',
