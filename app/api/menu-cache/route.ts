@@ -128,6 +128,59 @@ export async function GET(req: NextRequest) {
     const lang = searchParams.get('lang') || '';
     const session = getRequestSession(req);
     const viewerEmail = session?.email.trim().toLowerCase() || null;
+
+    if (searchParams.get('favorites') === 'mine') {
+      if (!viewerEmail) {
+        return NextResponse.json({ success: false, error: 'Please sign in to view your saved menus.' }, { status: 401, headers: CACHE_HEADERS });
+      }
+      if (!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+        return NextResponse.json({ success: false, error: 'Saved menus are unavailable.' }, { status: 503, headers: CACHE_HEADERS });
+      }
+
+      const service = getSupabaseService();
+      const { data: favoriteRows, error: favoritesError } = await service
+        .from('map_menu_favorites')
+        .select('menu_id, created_at')
+        .eq('user_email', viewerEmail)
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (favoritesError) throw favoritesError;
+
+      const savedAtByMenuId = new Map<string, string>();
+      (favoriteRows || []).forEach((row: any) => savedAtByMenuId.set(row.menu_id, row.created_at));
+      const menuIds = Array.from(savedAtByMenuId.keys());
+      if (menuIds.length === 0) {
+        return NextResponse.json({ success: true, menus: [] }, { headers: CACHE_HEADERS });
+      }
+
+      const [{ data: favoriteMenus, error: menuError }, { data: countRows, error: countError }] = await Promise.all([
+        service
+          .from('cached_menus')
+          .select('id, restaurant_name, restaurant_category, address, lat, lng, target_language, original_currency, item_count, view_count, created_at, thumbnail, user_id')
+          .in('id', menuIds),
+        service
+          .from('cached_menu_favorite_counts')
+          .select('menu_id, favorite_count')
+          .in('menu_id', menuIds),
+      ]);
+      if (menuError) throw menuError;
+      if (countError) throw countError;
+
+      const counts = new Map<string, number>();
+      (countRows || []).forEach((row: any) => counts.set(row.menu_id, Number(row.favorite_count) || 0));
+      const menus = (favoriteMenus || [])
+        .map(({ user_id, ...menu }: any) => ({
+          ...menu,
+          is_owner: Boolean(typeof user_id === 'string' && user_id.trim().toLowerCase() === viewerEmail),
+          is_favorited: true,
+          favorite_count: counts.get(menu.id) || 0,
+          favorited_at: savedAtByMenuId.get(menu.id) || menu.created_at,
+        }))
+        .sort((a: any, b: any) => new Date(b.favorited_at).getTime() - new Date(a.favorited_at).getTime());
+
+      return NextResponse.json({ success: true, menus }, { headers: CACHE_HEADERS });
+    }
+
     const toPublicMenus = async (items: any[]) => {
       const menuIds = items.map(item => item.id).filter((id): id is string => typeof id === 'string');
       const counts = new Map<string, number>();
