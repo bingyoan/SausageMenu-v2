@@ -5,12 +5,14 @@ import { SausageDogLogo } from './DachshundAssets';
 import { AdPopup } from './AdPopup';
 import html2canvas from 'html2canvas';
 import toast from 'react-hot-toast';
+import type { CompanionOrderEntry } from '../lib/companionShare';
 
 // Reserved advertising placement. Enable explicitly when a new campaign is ready.
 const ORDER_EXIT_AD_ENABLED = process.env.NEXT_PUBLIC_ORDER_EXIT_AD_ENABLED === 'true';
 
 interface OrderSummaryProps {
     cart: Cart;
+    companionOrderEntries?: CompanionOrderEntry[];
     menuData: MenuData;
     onClose: () => void;
     onFinish: (paidBy: string) => void;
@@ -21,6 +23,7 @@ interface OrderSummaryProps {
 
 export const OrderSummary: React.FC<OrderSummaryProps> = ({
     cart,
+    companionOrderEntries = [],
     menuData,
     onClose,
     onFinish,
@@ -33,6 +36,13 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
     const [showAd, setShowAd] = useState(false);
     const [pendingAction, setPendingAction] = useState<'close' | 'finish' | null>(null);
     const cartItems = Object.values(cart) as CartItem[];
+    const companionByItem = new Map<string, Map<string, number>>();
+    companionOrderEntries.filter(entry => !!entry.confirmed_at && entry.quantity > 0).forEach(entry => {
+        const guests = companionByItem.get(entry.item_key) || new Map<string, number>();
+        guests.set(entry.guest_name?.trim() || '旅伴', (guests.get(entry.guest_name?.trim() || '旅伴') || 0) + entry.quantity);
+        companionByItem.set(entry.item_key, guests);
+    });
+    const companionQuantity = companionOrderEntries.reduce((sum, entry) => sum + (entry.confirmed_at ? entry.quantity : 0), 0);
 
     // 處理關閉：依目前活動設定決定是否顯示廣告
     const handleClose = () => {
@@ -148,6 +158,7 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                                             <div>
                                                 <p className="text-[10px] text-gray-400 uppercase leading-none mb-0.5">{item.translatedName}</p>
                                                 <p className="font-black text-black text-sm leading-tight">{item.originalName}</p>
+                                                {companionByItem.has(item.id) && <p className="mt-1 text-[9px] leading-tight text-gray-500">旅伴：{[...(companionByItem.get(item.id) || new Map()).entries()].map(([name, quantity]) => `${name} × ${quantity}`).join('、')}</p>}
                                             </div>
                                         </div>
                                         {!hidePrice && (
@@ -244,6 +255,8 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                         <div className="absolute bottom-0 left-0 right-0 h-4 bg-[radial-gradient(circle,transparent_50%,#fff_50%)] bg-[length:20px_20px] mb-[-10px]"></div>
                     </div>
 
+                    {companionQuantity > 0 && <p className="mx-auto mb-4 max-w-sm text-center text-xs font-semibold" style={{ color: 'var(--brand-primary)' }}>已自動合併旅伴確認的 {companionQuantity} 份餐點</p>}
+
                     <div className="rounded-2xl p-4 mb-6 space-y-4" style={{ background: 'var(--glass-bg)', border: '1px solid var(--glass-border)' }}>
                         <div>
                             <label className="text-xs font-bold uppercase mb-1 block" style={{ color: 'var(--text-secondary)' }}>Who Paid First?</label>
@@ -295,3 +308,4 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
         </div>
     );
 };
+

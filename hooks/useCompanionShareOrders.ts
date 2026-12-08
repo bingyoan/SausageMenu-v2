@@ -12,7 +12,7 @@ interface StoredSharePointer {
 interface OwnerShareResponse {
   success?: boolean;
   error?: string;
-  session?: { mode?: string; pageIds?: string[] };
+  session?: { mode?: 'menu' | 'instant'; pageIds?: string[]; itemIds?: string[] };
   entries?: CompanionOrderEntry[];
 }
 
@@ -22,19 +22,19 @@ export interface OwnerShareOrdersSnapshot {
   pendingGuestNames: string[];
 }
 
-/** Poll confirmed guest orders while the owner is viewing the same instant-translation menu. */
-export function useCompanionShareOrders(enabled: boolean, currentPageIds: string[]) {
+/** Poll confirmed guest orders while the owner is viewing the menu shared with companions. */
+export function useCompanionShareOrders(enabled: boolean, currentMode: 'menu' | 'instant', currentContextIds: string[]) {
   const [entries, setEntries] = useState<CompanionOrderEntry[]>([]);
   const [pendingGuestNames, setPendingGuestNames] = useState<string[]>([]);
   const [hasActiveShare, setHasActiveShare] = useState(false);
   const [error, setError] = useState('');
   const generation = useRef(0);
   const refreshRef = useRef<(() => Promise<OwnerShareOrdersSnapshot | null>) | null>(null);
-  const pageIdsKey = currentPageIds.join('\u001f');
+  const contextIdsKey = currentContextIds.join('\u001f');
 
   useEffect(() => {
     const requestGeneration = ++generation.current;
-    const expectedPageIds = pageIdsKey ? pageIdsKey.split('\u001f') : [];
+    const expectedContextIds = contextIdsKey ? contextIdsKey.split('\u001f') : [];
     let inFlightRequest: Promise<OwnerShareOrdersSnapshot | null> | null = null;
 
     const clearOrders = () => {
@@ -45,7 +45,7 @@ export function useCompanionShareOrders(enabled: boolean, currentPageIds: string
       setError('');
     };
 
-    if (!enabled || !expectedPageIds.length) {
+    if (!enabled || !expectedContextIds.length) {
       clearOrders();
       refreshRef.current = null;
       return () => { generation.current += 1; };
@@ -71,7 +71,11 @@ export function useCompanionShareOrders(enabled: boolean, currentPageIds: string
         }
 
         const storedPageIds = Array.isArray(pointer.pageIds) ? pointer.pageIds : null;
-        if (pointer.mode === 'menu' || (storedPageIds && !sameIds(storedPageIds, expectedPageIds))) {
+        if (pointer.mode && pointer.mode !== currentMode) {
+          clearOrders();
+          return { shareSessionId: '', confirmedEntries: [], pendingGuestNames: [] };
+        }
+        if (currentMode === 'instant' && storedPageIds && !sameIds(storedPageIds, expectedContextIds)) {
           clearOrders();
           return { shareSessionId: '', confirmedEntries: [], pendingGuestNames: [] };
         }
@@ -83,8 +87,10 @@ export function useCompanionShareOrders(enabled: boolean, currentPageIds: string
         const data = await response.json().catch(() => ({})) as OwnerShareResponse;
         if (!response.ok) throw new Error(data.error || '旅伴餐點暫時無法同步');
 
-        const serverPageIds = Array.isArray(data.session?.pageIds) ? data.session.pageIds : [];
-        if (data.session?.mode !== 'instant' || !sameIds(serverPageIds, expectedPageIds)) {
+        const serverContextIds = currentMode === 'menu'
+          ? Array.isArray(data.session?.itemIds) ? data.session.itemIds : []
+          : Array.isArray(data.session?.pageIds) ? data.session.pageIds : [];
+        if (data.session?.mode !== currentMode || !sameIds(serverContextIds, expectedContextIds)) {
           clearOrders();
           return { shareSessionId: '', confirmedEntries: [], pendingGuestNames: [] };
         }
@@ -130,7 +136,7 @@ export function useCompanionShareOrders(enabled: boolean, currentPageIds: string
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       if (refreshRef.current === refresh) refreshRef.current = null;
     };
-  }, [enabled, pageIdsKey]);
+  }, [enabled, currentMode, contextIdsKey]);
 
   return {
     entries,
@@ -146,3 +152,4 @@ function sameIds(left: string[], right: string[]) {
   const leftSet = new Set(left);
   return right.every(id => leftSet.has(id));
 }
+

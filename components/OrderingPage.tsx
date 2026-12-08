@@ -6,6 +6,7 @@ import { ALLERGENS_LIST, ALLERGENS_MAP } from '../constants';
 import { SausageDogLogo } from './DachshundAssets';
 import { useTTS } from '../hooks/useTTS';
 import { RestaurantPhrases } from './RestaurantPhrases';
+import type { CompanionOrderEntry } from '../lib/companionShare';
 
 const FILTER_TRANSLATIONS: Record<string, { title: string; desc: string; apply: string }> = {
     '繁體中文': { title: '飲食禁忌', desc: '選擇您不吃的食材，包含這些成分的選項將被隱藏。', apply: '套用篩選' },
@@ -30,6 +31,11 @@ const FILTER_TRANSLATIONS: Record<string, { title: string; desc: string; apply: 
 interface OrderingPageProps {
     menuData: MenuData;
     cart: Cart;
+    combinedCart: Cart;
+    companionOrderEntries: CompanionOrderEntry[];
+    pendingCompanionNames?: string[];
+    companionOrdersError?: string;
+    hasActiveCompanionShare?: boolean;
     targetLang: TargetLanguage;
     onUpdateCart: (item: MenuItem, delta: number) => void;
     onViewSummary: () => void;
@@ -44,6 +50,11 @@ interface OrderingPageProps {
 export const OrderingPage: React.FC<OrderingPageProps> = ({
     menuData,
     cart,
+    combinedCart,
+    companionOrderEntries,
+    pendingCompanionNames = [],
+    companionOrdersError = '',
+    hasActiveCompanionShare = false,
     targetLang,
     onUpdateCart,
     onViewSummary,
@@ -79,12 +90,22 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
     };
 
     // Calculate totals
-    const cartValues = Object.values(cart) as CartItem[];
+    const cartValues = Object.values(combinedCart) as CartItem[];
     const baseTotal = cartValues.reduce((sum, i) => sum + i.item.price * i.quantity, 0);
     const multiplier = 1 + (taxRate + serviceRate) / 100;
     const finalTotalOriginal = baseTotal * multiplier;
     const finalTotalConverted = finalTotalOriginal * menuData.exchangeRate;
     const totalItems = cartValues.reduce((sum, item) => sum + item.quantity, 0);
+    const companionQuantityByItem = useMemo(() => {
+        const quantities = new Map<string, number>();
+        companionOrderEntries.forEach(entry => {
+            if (entry.confirmed_at && entry.quantity > 0) {
+                quantities.set(entry.item_key, (quantities.get(entry.item_key) || 0) + entry.quantity);
+            }
+        });
+        return quantities;
+    }, [companionOrderEntries]);
+    const companionTotalItems = companionOrderEntries.reduce((sum, entry) => sum + (entry.confirmed_at ? entry.quantity : 0), 0);
 
 
     const toggleAllergen = (allergen: string) => {
@@ -231,7 +252,9 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                         {viewMode === 'grid' ? (
                             <div className="grid grid-cols-3 gap-2">
                                 {filteredGroups[category].map((item) => {
-                                    const quantity = cart[item.id]?.quantity || 0;
+                                    const myQuantity = cart[item.id]?.quantity || 0;
+                                    const companionQuantity = companionQuantityByItem.get(item.id) || 0;
+                                    const quantity = combinedCart[item.id]?.quantity ?? myQuantity;
                                     const convertedPrice = (item.price * menuData.exchangeRate).toFixed(0);
 
                                     return (
@@ -294,13 +317,14 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                                         event.stopPropagation();
                                                         onUpdateCart(item, -1);
                                                     }}
-                                                    disabled={quantity === 0}
+                                                    disabled={myQuantity === 0}
                                                     className="w-7 h-7 rounded-full flex items-center justify-center transition-colors"
                                                     style={quantity > 0 ? { background: 'var(--glass-shine)', color: 'var(--text-primary)' } : { color: 'var(--text-muted)' }}>
                                                     <Minus size={13} />
                                                 </button>
                                                 <span className="text-xs font-bold" style={{ color: quantity > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                                                     {quantity}
+                                                    {companionQuantity > 0 && <span className="block text-[8px] leading-none opacity-60">旅伴 {companionQuantity}</span>}
                                                 </span>
                                                 <button
                                                     onClick={(event) => {
@@ -320,7 +344,9 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                             /* ===== LIST VIEW (original) ===== */
                             <div className="grid gap-3">
                                 {filteredGroups[category].map((item) => {
-                                    const quantity = cart[item.id]?.quantity || 0;
+                                    const myQuantity = cart[item.id]?.quantity || 0;
+                                    const companionQuantity = companionQuantityByItem.get(item.id) || 0;
+                                    const quantity = combinedCart[item.id]?.quantity ?? myQuantity;
                                     const convertedPrice = (item.price * menuData.exchangeRate).toFixed(0);
 
                                     return (
@@ -382,7 +408,9 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                                         <div className="space-y-2">
                                                             {item.options.map((opt, idx) => {
                                                                 const variantItem = createVariantItem(item, opt, idx);
-                                                                const vQty = cart[variantItem.id]?.quantity || 0;
+                                                                const vMyQty = cart[variantItem.id]?.quantity || 0;
+                                                                const vCompanionQty = companionQuantityByItem.get(variantItem.id) || 0;
+                                                                const vQty = combinedCart[variantItem.id]?.quantity ?? vMyQty;
 
                                                                 return (
                                                                     <div key={idx} className="flex justify-between items-center bg-white/60 rounded-lg p-2 border border-amber-100">
@@ -393,12 +421,12 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                                                         <div className="flex items-center gap-2 bg-white rounded-lg shadow-sm border border-amber-200 p-0.5">
                                                                             <button
                                                                                 onClick={() => onUpdateCart(variantItem, -1)}
-                                                                                disabled={vQty === 0}
+                                                                                disabled={vMyQty === 0}
                                                                                 className={`w-6 h-6 flex items-center justify-center rounded-md ${vQty > 0 ? 'bg-amber-100 text-amber-800' : 'text-gray-300'}`}
                                                                             >
                                                                                 <Minus size={12} />
                                                                             </button>
-                                                                            <span className={`w-4 text-center text-xs font-bold ${vQty > 0 ? 'text-amber-900' : 'text-gray-300'}`}>{vQty}</span>
+                                                                            <span className={`min-w-4 text-center text-xs font-bold ${vQty > 0 ? 'text-amber-900' : 'text-gray-300'}`} title={vCompanionQty > 0 ? `旅伴 ${vCompanionQty} 份` : undefined}>{vQty}{vCompanionQty > 0 && <small className="block text-[8px] leading-none opacity-60">旅伴 {vCompanionQty}</small>}</span>
                                                                             <button
                                                                                 onClick={() => onUpdateCart(variantItem, 1)}
                                                                                 className="w-6 h-6 flex items-center justify-center rounded-md bg-amber-500 text-white hover:bg-amber-600"
@@ -436,11 +464,12 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                                         onClick={() => onUpdateCart(item, -1)}
                                                         className="w-9 h-9 flex items-center justify-center rounded-full transition-colors"
                                                         style={quantity > 0 ? { background: 'var(--glass-shine)', color: 'var(--text-primary)' } : { color: 'var(--text-muted)' }}
-                                                        disabled={quantity === 0}>
+                                                        disabled={myQuantity === 0}>
                                                         <Minus size={16} />
                                                     </button>
                                                     <span className="w-7 text-center font-bold text-sm" style={{ color: quantity > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                                                         {quantity}
+                                                        {companionQuantity > 0 && <span className="block text-[9px] leading-none opacity-60">旅伴 {companionQuantity}</span>}
                                                     </span>
                                                     <button
                                                         onClick={() => onUpdateCart(item, 1)}
@@ -485,7 +514,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
 
             {/* Floating Footer */}
             <AnimatePresence>
-                {totalItems > 0 && (
+                {(totalItems > 0 || hasActiveCompanionShare || pendingCompanionNames.length > 0 || !!companionOrdersError) && (
                     <motion.div
                         initial={{ y: 100 }}
                         animate={{ y: 0 }}
@@ -493,7 +522,15 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                         className="fixed bottom-0 left-0 right-0 p-4 z-40 pb-6 safe-area-bottom"
                         style={{ background: 'var(--header-bg)', backdropFilter: 'blur(20px)', borderTop: '1px solid var(--glass-border)' }}
                     >
-                        <div className="max-w-md mx-auto flex items-center justify-between gap-4">
+                        <div className="max-w-md mx-auto">
+                            {hasActiveCompanionShare && (
+                                <p className="mb-2 text-center text-xs font-semibold" style={{ color: 'var(--brand-primary)' }}>
+                                    {companionTotalItems > 0 ? `旅伴已確認 ${companionTotalItems} 份，已自動合併到點餐明細` : '分享連結已開啟，等待旅伴點餐'}
+                                </p>
+                            )}
+                            {pendingCompanionNames.length > 0 && <p className="mb-2 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>等待確認：{pendingCompanionNames.join('、')}</p>}
+                            {companionOrdersError && <p role="status" className="mb-2 text-center text-xs text-amber-700">旅伴餐點同步暫時中斷，恢復連線後會自動更新。</p>}
+                            <div className="flex items-center justify-between gap-4">
                             <div className="flex flex-col">
                                 {!hidePrice ? (
                                     <>
@@ -518,6 +555,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                 style={{ background: 'var(--brand-gradient)', color: 'white', boxShadow: '0 4px 20px var(--brand-glow)' }}>
                                 {hidePrice ? "View Summary" : "Checkout"} <span className="px-2 py-0.5 rounded text-sm" style={{ background: 'rgba(255,255,255,0.2)' }}>{totalItems}</span>
                             </button>
+                            </div>
                         </div>
                     </motion.div>
                 )}
@@ -608,7 +646,8 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                         <Minus size={16} />
                                     </button>
                                     <span className="w-7 text-center text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                                        {cart[selectedItem.id]?.quantity || 0}
+                                        {combinedCart[selectedItem.id]?.quantity || 0}
+                                        {(companionQuantityByItem.get(selectedItem.id) || 0) > 0 && <span className="block text-[9px] leading-none opacity-60">旅伴 {companionQuantityByItem.get(selectedItem.id)}</span>}
                                     </span>
                                     <button
                                         onClick={() => onUpdateCart(selectedItem, 1)}
@@ -664,3 +703,4 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
         </div>
     );
 };
+

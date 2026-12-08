@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Toaster, toast } from 'react-hot-toast';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Capacitor } from '@capacitor/core';
@@ -248,7 +248,54 @@ const App: React.FC = () => {
   const [companionShareSource, setCompanionShareSource] = useState<CompanionShareSource | null>(null);
   const [imageTranslationHistory, setImageTranslationHistory] = useState<ImageTranslationHistoryRecord[]>([]);
   const instantPageIds = imageOverlayPages.filter(page => page.status === 'ready').map(page => page.id);
-  const companionOrders = useCompanionShareOrders(currentView === 'image-compare' && !companionShareSource, instantPageIds);
+  const menuShareItemIds = useMemo(() => menuData?.items.flatMap(item => [
+    item.id,
+    ...(item.options || []).map((_, index) => `${item.id}-opt-${index}`),
+  ]) || [], [menuData]);
+  const companionShareMode = currentView === 'ordering' || currentView === 'summary' ? 'menu' : 'instant';
+  const companionShareContextIds = companionShareMode === 'menu' ? menuShareItemIds : instantPageIds;
+  const companionOrders = useCompanionShareOrders(
+    currentView === 'image-compare' || ((currentView === 'ordering' || currentView === 'summary') && !!menuData),
+    companionShareMode,
+    companionShareContextIds,
+  );
+  const menuItemByShareKey = useMemo(() => {
+    const items = new Map<string, MenuItem>();
+    menuData?.items.forEach(item => {
+      items.set(item.id, item);
+      item.options?.forEach((option, index) => {
+        const id = `${item.id}-opt-${index}`;
+        items.set(id, {
+          ...item,
+          id,
+          originalName: `${item.originalName} (${option.name})`,
+          translatedName: `${item.translatedName} - ${option.name}`,
+          price: option.price,
+          options: [],
+        });
+      });
+    });
+    return items;
+  }, [menuData]);
+  const combinedMenuCart = useMemo<Cart>(() => {
+    if (!companionOrders.entries.length) return cart;
+    const combined = { ...cart };
+    companionOrders.entries.forEach(entry => {
+      if (entry.quantity < 1) return;
+      const existing = combined[entry.item_key];
+      const item = existing?.item || menuItemByShareKey.get(entry.item_key) || {
+        id: entry.item_key,
+        originalName: entry.original_name,
+        translatedName: entry.translated_name,
+        price: 0,
+      };
+      combined[entry.item_key] = {
+        item,
+        quantity: (existing?.quantity || 0) + entry.quantity,
+      };
+    });
+    return combined;
+  }, [cart, companionOrders.entries, menuItemByShareKey]);
   const {
     savedMenus,
     saveMenu,
@@ -1217,7 +1264,7 @@ const App: React.FC = () => {
 
   const handleFinishOrder = (paidBy: string = '') => {
     if (!menuData) return;
-    const cartItems = Object.values(cart) as CartItem[];
+    const cartItems = Object.values(combinedMenuCart) as CartItem[];
     const totalOriginal = cartItems.reduce((sum, item) => sum + item.item.price * item.quantity, 0);
 
     const newRecord: HistoryRecord = {
@@ -1485,6 +1532,11 @@ const App: React.FC = () => {
             <OrderingPage
               menuData={menuData}
               cart={cart}
+              combinedCart={combinedMenuCart}
+              companionOrderEntries={companionOrders.entries}
+              pendingCompanionNames={companionOrders.pendingGuestNames}
+              companionOrdersError={companionOrders.error}
+              hasActiveCompanionShare={companionOrders.hasActiveShare}
               onUpdateCart={handleUpdateCart}
               onViewSummary={() => setCurrentView('summary')}
               onShare={() => setCompanionShareSource({
@@ -1506,7 +1558,8 @@ const App: React.FC = () => {
         {currentView === 'summary' && menuData && (
           <motion.div key="summary" initial={{ opacity: 0, y: "100%" }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: "100%" }} className="h-full absolute inset-0 z-50">
             <OrderSummary
-              cart={cart}
+              cart={combinedMenuCart}
+              companionOrderEntries={companionOrders.entries}
               menuData={menuData}
               onClose={() => setCurrentView('ordering')}
               onFinish={handleFinishOrder}
@@ -1759,3 +1812,4 @@ const App: React.FC = () => {
 };
 
 export default App;
+

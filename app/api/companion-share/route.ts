@@ -257,7 +257,10 @@ export async function GET(request: NextRequest) {
   const pageIds = session.mode === 'instant' && Array.isArray((session.payload as any)?.pages)
     ? (session.payload as any).pages.map((page: any) => page.id).filter((pageId: unknown): pageId is string => typeof pageId === 'string')
     : [];
-  return json({ success: true, session: { id, mode: session.mode, title: session.title, expiresAt: session.expires_at, pageIds }, entries: entries || [] });
+  const itemIds = session.mode === 'menu' && Array.isArray((session.payload as any)?.items)
+    ? (session.payload as any).items.map((item: any) => item.id).filter((itemId: unknown): itemId is string => typeof itemId === 'string')
+    : [];
+  return json({ success: true, session: { id, mode: session.mode, title: session.title, expiresAt: session.expires_at, pageIds, itemIds }, entries: entries || [] });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -281,3 +284,4 @@ export async function DELETE(request: NextRequest) {
   if (deleteError) return json({ success: false, error: '目前無法關閉分享，請稍後再試' }, 503);
   return json({ success: true });
 }
+
