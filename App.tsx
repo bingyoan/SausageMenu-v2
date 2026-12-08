@@ -229,6 +229,7 @@ const App: React.FC = () => {
   // ⭐ 菜單庫功能
   const [showSaveMenuModal, setShowSaveMenuModal] = useState(false);
   const [pendingMenuThumbnail, setPendingMenuThumbnail] = useState<string>('');
+  const [pendingSavedMenuId, setPendingSavedMenuId] = useState<string | null>(null);
   const [showPhrases, setShowPhrases] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showReviewPrompt, setShowReviewPrompt] = useState(false);
@@ -765,6 +766,14 @@ const App: React.FC = () => {
     });
   };
 
+  const saveScannedMenu = (data: MenuData, thumbnailBase64: string) => {
+    const savedMenu = saveMenu(data.restaurantName || '未命名菜單', data, thumbnailBase64, uiLang, scanLocation);
+    setPendingSavedMenuId(savedMenu.id);
+    setPendingMenuThumbnail(thumbnailBase64);
+    toast.success('✅ 菜單已自動儲存至菜單庫');
+    setTimeout(() => setShowSaveMenuModal(true), 500);
+  };
+
   // --- Core Processing Logic ---
   const handleImagesSelected = async (files: File[]) => {
     if (!navigator.onLine) {
@@ -823,6 +832,7 @@ const App: React.FC = () => {
     setProcessingItemsFound(0);
     setShowSaveMenuModal(false);
     setPendingMenuThumbnail('');
+    setPendingSavedMenuId(null);
 
     let mergedData: MenuData | null = null;
     let completedPages = 0;
@@ -892,11 +902,8 @@ const App: React.FC = () => {
       await refreshUsage();
       scheduleReviewPrompt();
 
-      // ⭐ 儲存縮略圖並顯示儲存對話框
-      if (firstThumbnail) {
-        setPendingMenuThumbnail(firstThumbnail);
-        setTimeout(() => setShowSaveMenuModal(true), 500);
-      }
+      // Scan results are saved before showing the optional rename/map-sharing dialog.
+      saveScannedMenu(mergedData, firstThumbnail);
 
     } catch (error) {
       console.error(error);
@@ -905,6 +912,7 @@ const App: React.FC = () => {
       if (mergedData?.items.length) {
         setMenuData(mergedData);
         setCurrentView('ordering');
+        saveScannedMenu(mergedData, firstThumbnail);
         toast.error(`已完成 ${completedPages}/${filesToProcess.length} 頁，剩餘頁面處理失敗。`);
       } else {
         setCurrentView('welcome');
@@ -1298,14 +1306,13 @@ const App: React.FC = () => {
   // ⭐ 儲存菜單到菜單庫 (含地圖分享)
   const handleSaveToLibrary = async (customName: string, shareToMap: boolean, address?: string, lat?: number, lng?: number) => {
     if (!menuData) return;
-    saveMenu(
-      customName,
-      menuData,
-      pendingMenuThumbnail,
-      uiLang,
-      scanLocation
-    );
-    toast.success('✅ 已儲存至菜單庫');
+    if (pendingSavedMenuId) {
+      updateMenuName(pendingSavedMenuId, customName);
+      toast.success('✅ 已更新菜單名稱');
+    } else {
+      saveMenu(customName, menuData, pendingMenuThumbnail, uiLang, scanLocation);
+      toast.success('✅ 已儲存至菜單庫');
+    }
 
     if (shareToMap && address && lat && lng) {
       try {
@@ -1346,6 +1353,7 @@ const App: React.FC = () => {
 
     setShowSaveMenuModal(false);
     setPendingMenuThumbnail('');
+    setPendingSavedMenuId(null);
   };
 
   // ⭐ 從地圖選單載入菜單
@@ -1472,6 +1480,8 @@ const App: React.FC = () => {
                 setCurrentView('records');
               }}
               onOpenOrderReceipts={() => setCurrentView('order-receipts')}
+              onOpenLibrary={() => { if (isPro) setCurrentView('library'); else setShowPaywall(true); }}
+              menuCount={savedMenus.length}
               onOpenSettings={() => setIsSettingsOpen(true)}
               isVerified={isPro}
               isLoggedIn={isLoggedIn}
@@ -1767,12 +1777,14 @@ const App: React.FC = () => {
         onClose={() => {
           setShowSaveMenuModal(false);
           setPendingMenuThumbnail('');
+          setPendingSavedMenuId(null);
         }}
         onSave={handleSaveToLibrary}
         suggestedName={menuData?.restaurantName || ''}
         thumbnailPreview={pendingMenuThumbnail}
         itemCount={menuData?.items.length || 0}
         targetLanguage={uiLang}
+        alreadySaved={Boolean(pendingSavedMenuId)}
       />
 
       {/* 餐廳常用語面板 */}
