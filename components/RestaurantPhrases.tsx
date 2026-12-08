@@ -1,7 +1,10 @@
+Warning: truncated output (original token count: 20020)
+Total output lines: 1344
+
 'use client';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Volume2, MessageCircle, ChevronDown, ChevronUp, Globe } from 'lucide-react';
+import { X, Volume2, MessageCircle, ChevronDown, ChevronUp, Globe, Settings2 } from 'lucide-react';
 import { TargetLanguage } from '../types';
 import { useTTS, getLanguageCode, detectedLangToTargetLang } from '../hooks/useTTS';
 
@@ -20,6 +23,57 @@ interface PhraseCategory {
         translations: Record<string, string>;
     }[];
 }
+
+interface RestaurantPhraseProfile {
+    name: string;
+    partySize: string;
+    allergens: string;
+    localAllergen: string;
+    localAllergenLanguage: string;
+}
+
+const RESTAURANT_PHRASE_PROFILE_KEY = 'smp_restaurant_phrase_profile_v1';
+const RESTAURANT_PHRASE_PROFILE_EVENT = 'smp:restaurant-phrase-profile-updated';
+const DEFAULT_RESTAURANT_PHRASE_PROFILE: RestaurantPhraseProfile = {
+    name: '',
+    partySize: '1',
+    allergens: '',
+    localAllergen: '',
+    localAllergenLanguage: '',
+};
+
+const PROFILE_UI: Record<string, {
+    summary: string;
+    edit: string;
+    name: string;
+    partySize: string;
+    allergens: string;
+    allergensPlaceholder: string;
+    localAllergen: string;
+    localAllergenHint: string;
+    save: string;
+    cancel: string;
+    notSet: string;
+}> = {
+    '繁體中文': {
+        summary: '我的常用資料', edit: '設定', name: '姓名／訂位姓氏', partySize: '用餐人數',
+        allergens: '過敏原（你的語言）', allergensPlaceholder: '例如：花生、蝦',
+        localAllergen: '過敏原（當地語言）', localAllergenHint: '填寫目前當地語言的名稱；播放時會代入這個詞。',
+        save: '儲存', cancel: '取消', notSet: '尚未設定姓名或過敏原',
+    },
+    '繁體中文-HK': {
+        summary: '我的常用資料', edit: '設定', name: '姓名／訂位姓氏', partySize: '用餐人數',
+        allergens: '過敏原（你的語言）', allergensPlaceholder: '例如：花生、蝦',
+        localAllergen: '過敏原（當地語言）', localAllergenHint: '填寫目前當地語言的名稱；播放時會代入這個詞。',
+        save: '儲存', cancel: '取消', notSet: '尚未設定姓名或過敏原',
+    },
+    English: {
+        summary: 'My details', edit: 'Edit', name: 'Name / reservation surname', partySize: 'Party size',
+        allergens: 'Allergens (your language)', allergensPlaceholder: 'Example: peanuts, shrimp',
+        localAllergen: 'Allergens (local language)', localAllergenHint: 'Enter the allergen names in the selected local language for speech playback.',
+        save: 'Save', cancel: 'Cancel', notSet: 'Name and allergens not set',
+    },
+};
 
 // 可選的當地語言列表（首頁模式用）
 const LOCAL_LANG_OPTIONS = [
@@ -388,6 +442,28 @@ const PHRASE_CATEGORIES: PhraseCategory[] = [
                 }
             },
             {
+                key: 'allergic_custom',
+                translations: {
+                    '繁體中文': '我對__過敏，請不要加入。',
+                    '繁體中文-HK': '我對__敏感，唔該唔好加入。',
+                    'English': 'I am allergic to __. Please do not include it.',
+                    '한국어': '저는 __ 알레르기가 있어요. 넣지 말아 주세요.',
+                    '日本語': '__アレルギーがあります。入れないでください。',
+                    'Français': 'Je suis allergique à __. Merci de ne pas en ajouter.',
+                    'Español': 'Soy alérgico/a a __. Por favor, no lo incluyan.',
+                    'ไทย': 'ฉันแพ้__ กรุณาอย่าใส่',
+                    'Tiếng Việt': 'Tôi bị dị ứng với __. Xin đừng cho vào.',
+                    'Deutsch': 'Ich bin allergisch gegen __. Bitte nicht hinzufügen.',
+                    'Русский': 'У меня аллергия на __. Пожалуйста, не добавляйте это.',
+                    'Tagalog': 'Allergic po ako sa __. Huwag po itong ilagay.',
+                    'Bahasa Indonesia': 'Saya alergi __. Tolong jangan tambahkan.',
+                    'Polski': 'Mam alergię na __. Proszę tego nie dodawać.',
+                    'Bahasa Melayu': 'Saya alah kepada __. Tolong jangan masukkannya.',
+                    'Italiano': 'Sono allergico/a a __. Per favore, non aggiungetelo.',
+                    'Português': 'Tenho alergia a __. Por favor, não inclua.',
+                }
+            },
+            {
                 key: 'vegetarian',
                 translations: {
                     '繁體中文': '有素食嗎？',
@@ -544,168 +620,7 @@ const PHRASE_CATEGORIES: PhraseCategory[] = [
                     'Polski': 'Czy macie jakieś lokalne specjały do picia?',
                     'Bahasa Melayu': 'Ada minuman khas tempatan?',
                     'Italiano': 'Avete bevande tipiche locali?',
-                    'Português': 'Tem alguma bebida típica local?',
-                }
-            },
-        ]
-    },
-    {
-        icon: '💰',
-        nameKey: 'payment',
-        phrases: [
-            {
-                key: 'check_please',
-                translations: {
-                    '繁體中文': '買單',
-                    '繁體中文-HK': '埋單',
-                    'English': 'Check, please!',
-                    '한국어': '계산이요!',
-                    '日本語': 'お会計お願いします！',
-                    'Français': 'L\'addition !',
-                    'Español': '¡La cuenta!',
-                    'ไทย': 'เช็คบิลครับ/ค่ะ',
-                    'Tiếng Việt': 'Tính tiền giùm!',
-                    'Deutsch': 'Zahlen bitte!',
-                    'Русский': 'Счёт, пожалуйста!',
-                    'Tagalog': 'Bill po!',
-                    'Bahasa Indonesia': 'Minta bon-nya!',
-                    'Polski': 'Poproszę rachunek!',
-                    'Bahasa Melayu': 'Kira!',
-                    'Italiano': 'Il conto, per favore!',
-                    'Português': 'A conta, por favor!',
-                }
-            },
-            {
-                key: 'card_ok',
-                translations: {
-                    '繁體中文': '可以刷卡嗎？',
-                    '繁體中文-HK': '可以碌卡嗎？',
-                    'English': 'Do you take cards?',
-                    '한국어': '카드 돼요?',
-                    '日本語': 'カード使えますか？',
-                    'Français': 'Vous prenez la carte ?',
-                    'Español': '¿Aceptan tarjeta?',
-                    'ไทย': 'รับบัตรไหมครับ/ค่ะ',
-                    'Tiếng Việt': 'Có quẹt thẻ được không?',
-                    'Deutsch': 'Kann ich mit Karte zahlen?',
-                    'Русский': 'Карту принимаете?',
-                    'Tagalog': 'Tumatanggap po ba ng card?',
-                    'Bahasa Indonesia': 'Bisa bayar pakai kartu?',
-                    'Polski': 'Można płacić kartą?',
-                    'Bahasa Melayu': 'Boleh bayar guna kad?',
-                    'Italiano': 'Accettate carte di credito?',
-                    'Português': 'Aceitam cartão?',
-                }
-            },
-            {
-                key: 'separate_bills',
-                translations: {
-                    '繁體中文': '可以分開算嗎？',
-                    '繁體中文-HK': '可以分開計嗎？',
-                    'English': 'Can we split the bill?',
-                    '한국어': '따로 계산해주세요',
-                    '日本語': '別々でお願いします',
-                    'Français': 'On peut payer séparément ?',
-                    'Español': '¿Podemos pagar por separado?',
-                    'ไทย': 'แยกบิลได้ไหมครับ/ค่ะ',
-                    'Tiếng Việt': 'Tính riêng được không ạ?',
-                    'Deutsch': 'Können wir getrennt zahlen?',
-                    'Русский': 'Можно раздельный счёт?',
-                    'Tagalog': 'Pwede po bang hiwalay?',
-                    'Bahasa Indonesia': 'Bisa bayar terpisah?',
-                    'Polski': 'Czy możemy zapłacić osobno?',
-                    'Bahasa Melayu': 'Boleh bayar asing-asing?',
-                    'Italiano': 'Possiamo pagare separatamente?',
-                    'Português': 'Podemos pagar separados?',
-                }
-            },
-            {
-                key: 'how_much',
-                translations: {
-                    '繁體中文': '這個多少錢？',
-                    '繁體中文-HK': '呢個幾錢？',
-                    'English': 'How much is this?',
-                    '한국어': '이거 얼마예요?',
-                    '日本語': 'これいくらですか？',
-                    'Français': 'C\'est combien ?',
-                    'Español': '¿Cuánto cuesta esto?',
-                    'ไทย': 'อันนี้เท่าไหร่ครับ/ค่ะ',
-                    'Tiếng Việt': 'Cái này bao nhiêu ạ?',
-                    'Deutsch': 'Was kostet das?',
-                    'Русский': 'Сколько это стоит?',
-                    'Tagalog': 'Magkano po ito?',
-                    'Bahasa Indonesia': 'Ini berapa ya?',
-                    'Polski': 'Ile to kosztuje?',
-                    'Bahasa Melayu': 'Ini berapa harga?',
-                    'Italiano': 'Quanto costa questo?',
-                    'Português': 'Quanto custa isto?',
-                }
-            },
-        ]
-    },
-    {
-        icon: '🎌',
-        nameKey: 'dining_culture',
-        phrases: [
-            {
-                key: 'before_meal',
-                translations: {
-                    '繁體中文': '我開動了',
-                    '繁體中文-HK': '我開動啦',
-                    'English': 'Let\'s eat! / Bon appétit!',
-                    '한국어': '잘 먹겠습니다!',
-                    '日本語': 'いただきます！',
-                    'Français': 'Bon appétit !',
-                    'Español': '¡Buen provecho!',
-                    'ไทย': 'กินข้าวกันเถอะ!',
-                    'Tiếng Việt': 'Mời mọi người ăn!',
-                    'Deutsch': 'Guten Appetit!',
-                    'Русский': 'Приятного аппетита!',
-                    'Tagalog': 'Kain na tayo!',
-                    'Bahasa Indonesia': 'Selamat makan!',
-                    'Polski': 'Smacznego!',
-                    'Bahasa Melayu': 'Jemput makan!',
-                    'Italiano': 'Buon appetito!',
-                    'Português': 'Bom apetite!',
-                }
-            },
-            {
-                key: 'after_meal',
-                translations: {
-                    '繁體中文': '謝謝招待，吃得很滿足',
-                    '繁體中文-HK': '多謝招待，食得好滿足',
-                    'English': 'Thank you for the wonderful meal!',
-                    '한국어': '잘 먹었습니다!',
-                    '日本語': 'ごちそうさまでした！',
-                    'Français': 'C\'était un délice, merci !',
-                    'Español': '¡Estuvo delicioso, gracias!',
-                    'ไทย': 'อิ่มมากครับ/ค่ะ ขอบคุณ!',
-                    'Tiếng Việt': 'Ăn no lắm rồi, cảm ơn!',
-                    'Deutsch': 'Das war wunderbar, danke!',
-                    'Русский': 'Было очень вкусно, спасибо!',
-                    'Tagalog': 'Busog na busog, salamat!',
-                    'Bahasa Indonesia': 'Kenyang banget, terima kasih!',
-                    'Polski': 'Dziękuję, było pyszne!',
-                    'Bahasa Melayu': 'Kenyang alhamdulillah, terima kasih!',
-                    'Italiano': 'Era tutto delizioso, grazie!',
-                    'Português': 'Estava delicioso, obrigado/a!',
-                }
-            },
-            {
-                key: 'cheers',
-                translations: {
-                    '繁體中文': '乾杯！',
-                    '繁體中文-HK': '飲杯！',
-                    'English': 'Cheers!',
-                    '한국어': '건배!',
-                    '日本語': '乾杯！',
-                    'Français': 'Santé !',
-                    'Español': '¡Salud!',
-                    'ไทย': 'ชนแก้ว!',
-                    'Tiếng Việt': 'Dô! / Trăm phần trăm!',
-                    'Deutsch': 'Prost!',
-                    'Русский': 'За здоровье!',
-                    'Tagalog': 'Tagay!',
+                    'Portugu…2020 tokens truncated…ay!',
                     'Bahasa Indonesia': 'Bersulang!',
                     'Polski': 'Na zdrowie!',
                     'Bahasa Melayu': 'Sumbit!',
@@ -982,6 +897,46 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
 }) => {
     const { speakWithId, speakingId, isSupported } = useTTS();
     const [expandedCategory, setExpandedCategory] = useState<string | null>('greeting');
+    const [phraseProfile, setPhraseProfile] = useState<RestaurantPhraseProfile>(DEFAULT_RESTAURANT_PHRASE_PROFILE);
+    const [profileDraft, setProfileDraft] = useState<RestaurantPhraseProfile>(DEFAULT_RESTAURANT_PHRASE_PROFILE);
+    const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
+
+    useEffect(() => {
+        let displayName = '';
+        let savedProfile: Partial<RestaurantPhraseProfile> = {};
+        try {
+            const savedUser = localStorage.getItem('google_user');
+            if (savedUser) displayName = JSON.parse(savedUser)?.displayName || '';
+            const saved = localStorage.getItem(RESTAURANT_PHRASE_PROFILE_KEY);
+            if (saved) savedProfile = JSON.parse(saved) as Partial<RestaurantPhraseProfile>;
+        } catch {
+            // Fall back to the signed-in user's display name and the default party size.
+        }
+        const loaded: RestaurantPhraseProfile = {
+            ...DEFAULT_RESTAURANT_PHRASE_PROFILE,
+            ...savedProfile,
+            name: typeof savedProfile.name === 'string' && savedProfile.name.trim() ? savedProfile.name : displayName,
+            partySize: /^\d+$/.test(String(savedProfile.partySize || ''))
+                ? String(Math.min(99, Math.max(1, Number(savedProfile.partySize))))
+                : '1',
+            allergens: typeof savedProfile.allergens === 'string' ? savedProfile.allergens : '',
+            localAllergen: typeof savedProfile.localAllergen === 'string' ? savedProfile.localAllergen : '',
+            localAllergenLanguage: typeof savedProfile.localAllergenLanguage === 'string' ? savedProfile.localAllergenLanguage : '',
+        };
+        setPhraseProfile(loaded);
+        setProfileDraft(loaded);
+    }, []);
+
+    useEffect(() => {
+        const syncProfile = (event: Event) => {
+            const updated = (event as CustomEvent<RestaurantPhraseProfile>).detail;
+            if (!updated) return;
+            setPhraseProfile(updated);
+            setProfileDraft(updated);
+        };
+        window.addEventListener(RESTAURANT_PHRASE_PROFILE_EVENT, syncProfile);
+        return () => window.removeEventListener(RESTAURANT_PHRASE_PROFILE_EVENT, syncProfile);
+    }, []);
 
     // 首頁模式：允許用戶選擇當地語言
     const [selectedLocalLang, setSelectedLocalLang] = useState<string>('日本語');
@@ -997,6 +952,42 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
 
     // 確保不會顯示跟用戶語言一樣的翻譯
     const effectiveLocalLang = localLangKey === userLanguage ? 'English' : localLangKey;
+
+    const profileUi = PROFILE_UI[userLanguage] || PROFILE_UI.English;
+    const savePhraseProfile = () => {
+        const partySize = String(Math.min(99, Math.max(1, Number.parseInt(profileDraft.partySize, 10) || 1)));
+        const nextProfile = {
+            ...profileDraft,
+            name: profileDraft.name.trim().slice(0, 80),
+            partySize,
+            allergens: profileDraft.allergens.trim().slice(0, 160),
+            localAllergen: profileDraft.localAllergen.trim().slice(0, 160),
+            localAllergenLanguage: profileDraft.localAllergen ? profileDraft.localAllergenLanguage : '',
+        };
+        setPhraseProfile(nextProfile);
+        try {
+            localStorage.setItem(RESTAURANT_PHRASE_PROFILE_KEY, JSON.stringify(nextProfile));
+        } catch {
+            // Preferences remain usable for this session if local storage is unavailable.
+        }
+        window.dispatchEvent(new CustomEvent(RESTAURANT_PHRASE_PROFILE_EVENT, { detail: nextProfile }));
+        setIsProfileEditorOpen(false);
+    };
+
+    const getPhraseText = (phrase: PhraseCategory['phrases'][number], language: string) => {
+        let text = phrase.translations[language] || phrase.translations.English;
+        if (phrase.key === 'table_for') text = text.replace('__', phraseProfile.partySize || '1');
+        if (phrase.key === 'reservation') text = text.replace('__', phraseProfile.name.trim() || '__');
+        if (phrase.key === 'allergic_custom') {
+            const allergen = language === userLanguage
+                ? phraseProfile.allergens
+                : (phraseProfile.localAllergen && phraseProfile.localAllergenLanguage === language
+                    ? phraseProfile.localAllergen
+                    : phraseProfile.allergens);
+            text = text.replace('__', allergen);
+        }
+        return text;
+    };
 
     if (!isOpen) return null;
 
@@ -1020,9 +1011,23 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
                         </h3>
                         <p className="text-white/60 text-xs mt-0.5">{ui.subtitle}</p>
                     </div>
-                    <button onClick={onClose} className="text-white/70 hover:text-white p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.15)' }}>
-                        <X size={20} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => {
+                                setProfileDraft(phraseProfile);
+                                setIsProfileEditorOpen(value => !value);
+                            }}
+                            aria-label={profileUi.edit}
+                            title={profileUi.edit}
+                            className="text-white/90 hover:text-white p-2 rounded-full"
+                            style={{ background: 'rgba(255,255,255,0.15)' }}
+                        >
+                            <Settings2 size={18} />
+                        </button>
+                        <button onClick={onClose} className="text-white/70 hover:text-white p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.15)' }}>
+                            <X size={20} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* 首頁模式：語言選擇器 */}
@@ -1043,6 +1048,62 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
                         </select>
                     </div>
                 )}
+
+                <div className="px-4 py-3 shrink-0" style={{ background: 'var(--glass-bg)', borderBottom: '1px solid var(--glass-border)' }}>
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>{profileUi.summary}</p>
+                            <p className="mt-1 truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+                                {phraseProfile.name || profileUi.notSet} · {phraseProfile.partySize || '1'} {userLanguage.includes('中文') ? '人' : 'people'}
+                                {phraseProfile.allergens ? ` · ${phraseProfile.allergens}` : ''}
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => {
+                                setProfileDraft(phraseProfile);
+                                setIsProfileEditorOpen(value => !value);
+                            }}
+                            className="shrink-0 rounded-lg px-3 py-2 text-xs font-bold"
+                            style={{ background: 'var(--brand-bg)', color: 'var(--brand-primary)' }}
+                        >
+                            {profileUi.edit}
+                        </button>
+                    </div>
+                    <AnimatePresence>
+                        {isProfileEditorOpen && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="overflow-hidden"
+                            >
+                                <div className="pt-3 space-y-3">
+                                    <label className="block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                                        {profileUi.name}
+                                        <input value={profileDraft.name} maxLength={80} onChange={event => setProfileDraft(current => ({ ...current, name: event.target.value }))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--input-bg)', border: '1px solid var(--border-input)', color: 'var(--text-primary)' }} />
+                                    </label>
+                                    <label className="block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                                        {profileUi.partySize}
+                                        <input type="number" min={1} max={99} inputMode="numeric" value={profileDraft.partySize} onChange={event => setProfileDraft(current => ({ ...current, partySize: event.target.value }))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--input-bg)', border: '1px solid var(--border-input)', color: 'var(--text-primary)' }} />
+                                    </label>
+                                    <label className="block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                                        {profileUi.allergens}
+                                        <input value={profileDraft.allergens} maxLength={160} placeholder={profileUi.allergensPlaceholder} onChange={event => setProfileDraft(current => ({ ...current, allergens: event.target.value }))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--input-bg)', border: '1px solid var(--border-input)', color: 'var(--text-primary)' }} />
+                                    </label>
+                                    <label className="block text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                                        {profileUi.localAllergen} · {effectiveLocalLang}
+                                        <input value={profileDraft.localAllergenLanguage === effectiveLocalLang ? profileDraft.localAllergen : ''} maxLength={160} placeholder={profileUi.allergensPlaceholder} onChange={event => setProfileDraft(current => ({ ...current, localAllergen: event.target.value, localAllergenLanguage: effectiveLocalLang }))} className="mt-1 w-full rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--input-bg)', border: '1px solid var(--border-input)', color: 'var(--text-primary)' }} />
+                                        <span className="mt-1 block text-[10px] font-normal">{profileUi.localAllergenHint}</span>
+                                    </label>
+                                    <div className="flex justify-end gap-2 pt-1">
+                                        <button onClick={() => { setProfileDraft(phraseProfile); setIsProfileEditorOpen(false); }} className="rounded-lg px-4 py-2 text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>{profileUi.cancel}</button>
+                                        <button onClick={savePhraseProfile} className="rounded-lg px-4 py-2 text-xs font-bold text-white" style={{ background: 'var(--brand-gradient)' }}>{profileUi.save}</button>
+                                    </div>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
 
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -1077,9 +1138,9 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
                                             className="overflow-hidden"
                                         >
                                             <div style={{ borderTop: '1px solid var(--glass-border)' }}>
-                                                {category.phrases.map((phrase) => {
-                                                    const userText = phrase.translations[userLanguage] || phrase.translations['English'];
-                                                    const localText = phrase.translations[effectiveLocalLang] || phrase.translations['English'];
+                                                {category.phrases.filter(phrase => phrase.key !== 'allergic_custom' || !!phraseProfile.allergens.trim()).map((phrase) => {
+                                                    const userText = getPhraseText(phrase, userLanguage);
+                                                    const localText = getPhraseText(phrase, effectiveLocalLang);
                                                     const phraseId = `phrase-${phrase.key}`;
                                                     const isPlaying = speakingId === phraseId;
 
@@ -1122,3 +1183,4 @@ export const RestaurantPhrases: React.FC<RestaurantPhrasesProps> = ({
         </div>
     );
 };
+
