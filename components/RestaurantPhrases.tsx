@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20020)
-Total output lines: 1344
-
 'use client';
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -620,7 +617,168 @@ const PHRASE_CATEGORIES: PhraseCategory[] = [
                     'Polski': 'Czy macie jakieś lokalne specjały do picia?',
                     'Bahasa Melayu': 'Ada minuman khas tempatan?',
                     'Italiano': 'Avete bevande tipiche locali?',
-                    'Portugu…2020 tokens truncated…ay!',
+                    'Português': 'Tem alguma bebida típica local?',
+                }
+            },
+        ]
+    },
+    {
+        icon: '💰',
+        nameKey: 'payment',
+        phrases: [
+            {
+                key: 'check_please',
+                translations: {
+                    '繁體中文': '買單',
+                    '繁體中文-HK': '埋單',
+                    'English': 'Check, please!',
+                    '한국어': '계산이요!',
+                    '日本語': 'お会計お願いします！',
+                    'Français': 'L\'addition !',
+                    'Español': '¡La cuenta!',
+                    'ไทย': 'เช็คบิลครับ/ค่ะ',
+                    'Tiếng Việt': 'Tính tiền giùm!',
+                    'Deutsch': 'Zahlen bitte!',
+                    'Русский': 'Счёт, пожалуйста!',
+                    'Tagalog': 'Bill po!',
+                    'Bahasa Indonesia': 'Minta bon-nya!',
+                    'Polski': 'Poproszę rachunek!',
+                    'Bahasa Melayu': 'Kira!',
+                    'Italiano': 'Il conto, per favore!',
+                    'Português': 'A conta, por favor!',
+                }
+            },
+            {
+                key: 'card_ok',
+                translations: {
+                    '繁體中文': '可以刷卡嗎？',
+                    '繁體中文-HK': '可以碌卡嗎？',
+                    'English': 'Do you take cards?',
+                    '한국어': '카드 돼요?',
+                    '日本語': 'カード使えますか？',
+                    'Français': 'Vous prenez la carte ?',
+                    'Español': '¿Aceptan tarjeta?',
+                    'ไทย': 'รับบัตรไหมครับ/ค่ะ',
+                    'Tiếng Việt': 'Có quẹt thẻ được không?',
+                    'Deutsch': 'Kann ich mit Karte zahlen?',
+                    'Русский': 'Карту принимаете?',
+                    'Tagalog': 'Tumatanggap po ba ng card?',
+                    'Bahasa Indonesia': 'Bisa bayar pakai kartu?',
+                    'Polski': 'Można płacić kartą?',
+                    'Bahasa Melayu': 'Boleh bayar guna kad?',
+                    'Italiano': 'Accettate carte di credito?',
+                    'Português': 'Aceitam cartão?',
+                }
+            },
+            {
+                key: 'separate_bills',
+                translations: {
+                    '繁體中文': '可以分開算嗎？',
+                    '繁體中文-HK': '可以分開計嗎？',
+                    'English': 'Can we split the bill?',
+                    '한국어': '따로 계산해주세요',
+                    '日本語': '別々でお願いします',
+                    'Français': 'On peut payer séparément ?',
+                    'Español': '¿Podemos pagar por separado?',
+                    'ไทย': 'แยกบิลได้ไหมครับ/ค่ะ',
+                    'Tiếng Việt': 'Tính riêng được không ạ?',
+                    'Deutsch': 'Können wir getrennt zahlen?',
+                    'Русский': 'Можно раздельный счёт?',
+                    'Tagalog': 'Pwede po bang hiwalay?',
+                    'Bahasa Indonesia': 'Bisa bayar terpisah?',
+                    'Polski': 'Czy możemy zapłacić osobno?',
+                    'Bahasa Melayu': 'Boleh bayar asing-asing?',
+                    'Italiano': 'Possiamo pagare separatamente?',
+                    'Português': 'Podemos pagar separados?',
+                }
+            },
+            {
+                key: 'how_much',
+                translations: {
+                    '繁體中文': '這個多少錢？',
+                    '繁體中文-HK': '呢個幾錢？',
+                    'English': 'How much is this?',
+                    '한국어': '이거 얼마예요?',
+                    '日本語': 'これいくらですか？',
+                    'Français': 'C\'est combien ?',
+                    'Español': '¿Cuánto cuesta esto?',
+                    'ไทย': 'อันนี้เท่าไหร่ครับ/ค่ะ',
+                    'Tiếng Việt': 'Cái này bao nhiêu ạ?',
+                    'Deutsch': 'Was kostet das?',
+                    'Русский': 'Сколько это стоит?',
+                    'Tagalog': 'Magkano po ito?',
+                    'Bahasa Indonesia': 'Ini berapa ya?',
+                    'Polski': 'Ile to kosztuje?',
+                    'Bahasa Melayu': 'Ini berapa harga?',
+                    'Italiano': 'Quanto costa questo?',
+                    'Português': 'Quanto custa isto?',
+                }
+            },
+        ]
+    },
+    {
+        icon: '🎌',
+        nameKey: 'dining_culture',
+        phrases: [
+            {
+                key: 'before_meal',
+                translations: {
+                    '繁體中文': '我開動了',
+                    '繁體中文-HK': '我開動啦',
+                    'English': 'Let\'s eat! / Bon appétit!',
+                    '한국어': '잘 먹겠습니다!',
+                    '日本語': 'いただきます！',
+                    'Français': 'Bon appétit !',
+                    'Español': '¡Buen provecho!',
+                    'ไทย': 'กินข้าวกันเถอะ!',
+                    'Tiếng Việt': 'Mời mọi người ăn!',
+                    'Deutsch': 'Guten Appetit!',
+                    'Русский': 'Приятного аппетита!',
+                    'Tagalog': 'Kain na tayo!',
+                    'Bahasa Indonesia': 'Selamat makan!',
+                    'Polski': 'Smacznego!',
+                    'Bahasa Melayu': 'Jemput makan!',
+                    'Italiano': 'Buon appetito!',
+                    'Português': 'Bom apetite!',
+                }
+            },
+            {
+                key: 'after_meal',
+                translations: {
+                    '繁體中文': '謝謝招待，吃得很滿足',
+                    '繁體中文-HK': '多謝招待，食得好滿足',
+                    'English': 'Thank you for the wonderful meal!',
+                    '한국어': '잘 먹었습니다!',
+                    '日本語': 'ごちそうさまでした！',
+                    'Français': 'C\'était un délice, merci !',
+                    'Español': '¡Estuvo delicioso, gracias!',
+                    'ไทย': 'อิ่มมากครับ/ค่ะ ขอบคุณ!',
+                    'Tiếng Việt': 'Ăn no lắm rồi, cảm ơn!',
+                    'Deutsch': 'Das war wunderbar, danke!',
+                    'Русский': 'Было очень вкусно, спасибо!',
+                    'Tagalog': 'Busog na busog, salamat!',
+                    'Bahasa Indonesia': 'Kenyang banget, terima kasih!',
+                    'Polski': 'Dziękuję, było pyszne!',
+                    'Bahasa Melayu': 'Kenyang alhamdulillah, terima kasih!',
+                    'Italiano': 'Era tutto delizioso, grazie!',
+                    'Português': 'Estava delicioso, obrigado/a!',
+                }
+            },
+            {
+                key: 'cheers',
+                translations: {
+                    '繁體中文': '乾杯！',
+                    '繁體中文-HK': '飲杯！',
+                    'English': 'Cheers!',
+                    '한국어': '건배!',
+                    '日本語': '乾杯！',
+                    'Français': 'Santé !',
+                    'Español': '¡Salud!',
+                    'ไทย': 'ชนแก้ว!',
+                    'Tiếng Việt': 'Dô! / Trăm phần trăm!',
+                    'Deutsch': 'Prost!',
+                    'Русский': 'За здоровье!',
+                    'Tagalog': 'Tagay!',
                     'Bahasa Indonesia': 'Bersulang!',
                     'Polski': 'Na zdrowie!',
                     'Bahasa Melayu': 'Sumbit!',
