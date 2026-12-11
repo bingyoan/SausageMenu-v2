@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Save, BookmarkPlus, Sparkles, MapPin, Loader2, Globe } from 'lucide-react';
 import { TargetLanguage } from '../types';
@@ -39,6 +39,8 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [selectedLocation, setSelectedLocation] = useState<{lat: number, lng: number} | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const scrollAreaRef = useRef<HTMLDivElement>(null);
+    const addressInputRef = useRef<HTMLInputElement>(null);
 
     const t = TEXTS[targetLanguage] || TEXTS['English'];
 
@@ -143,16 +145,40 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
 
     const handleUseSuggested = () => setCustomName(suggestedName);
 
+    const keepAddressVisible = () => {
+        // Mobile WebViews resize after the keyboard animation. Wait for that resize,
+        // then bring the address field into the visible part of the scrollable modal.
+        window.setTimeout(() => {
+            addressInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 300);
+    };
+
     return (
         <AnimatePresence>
             {isOpen && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
-                    <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} transition={{ type: 'spring', damping: 25, stiffness: 300 }} className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
-                        <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-4 flex items-center justify-between">
+                <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+                    onClick={onClose}
+                >
+                    <motion.div
+                        initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                        animate={{ scale: 1, opacity: 1, y: 0 }}
+                        exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+                        className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl flex flex-col"
+                        style={{
+                            maxHeight: 'calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)))',
+                        }}
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-4 flex shrink-0 items-center justify-between">
                             <div className="flex items-center gap-2"><BookmarkPlus className="text-white" size={22} /><h2 className="text-white font-bold text-lg">{alreadySaved ? (t.savedTitle || 'Saved to Menu Library') : t.title}</h2></div>
                             <button onClick={onClose} className="text-white/80 hover:text-white p-1 rounded-full hover:bg-white/20 transition-colors"><X size={20} /></button>
                         </div>
-                        <div className="p-5 space-y-4">
+                        <div ref={scrollAreaRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 [scrollbar-gutter:stable]">
                             {alreadySaved && <p className="text-sm text-gray-600">{t.savedNote || 'This menu is already saved. You can rename it or share it.'}</p>}
                             {thumbnailPreview && (
                                 <div className="relative w-full h-32 bg-gray-100 rounded-xl overflow-hidden">
@@ -194,6 +220,7 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
                                             <div className="relative z-40">
                                                 <div className="relative">
                                                     <input
+                                                        ref={addressInputRef}
                                                         type="text"
                                                         value={address}
                                                         onChange={(e) => {
@@ -203,6 +230,7 @@ export const SaveMenuModal: React.FC<SaveMenuModalProps> = ({ isOpen, onClose, o
                                                         }}
                                                         onFocus={() => {
                                                             if (addressSuggestions.length > 0) setShowSuggestions(true);
+                                                            keepAddressVisible();
                                                         }}
                                                         onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                                                         placeholder={t.addressHint || '輸入餐廳地址...'}
