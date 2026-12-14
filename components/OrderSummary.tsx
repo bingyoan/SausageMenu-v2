@@ -1,3 +1,4 @@
+import { amountFormatter, type CurrencyControls } from '../hooks/useMenuCurrency';
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Home, Users, Download, Volume2 } from 'lucide-react';
 import { Cart, MenuData, CartItem, TargetLanguage } from '../types';
@@ -36,6 +37,7 @@ interface OrderSummaryProps {
     cart: Cart;
     companionOrderEntries?: CompanionOrderEntry[];
     menuData: MenuData;
+    currency: CurrencyControls;
     onClose: () => void;
     onFinish: (paidBy: string) => void;
     taxRate: number;
@@ -48,6 +50,7 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
     cart,
     companionOrderEntries = [],
     menuData,
+    currency,
     onClose,
     onFinish,
     taxRate,
@@ -59,12 +62,6 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
     const [paidBy, setPaidBy] = useState('');
     const [showAd, setShowAd] = useState(false);
     const [pendingAction, setPendingAction] = useState<'close' | 'finish' | null>(null);
-    const originalCurrency = (menuData.originalCurrency || 'TWD').toUpperCase();
-    const defaultTargetCurrency = (menuData.targetCurrency || originalCurrency).toUpperCase();
-    const [selectedCurrency, setSelectedCurrency] = useState(defaultTargetCurrency);
-    const [currencyRates, setCurrencyRates] = useState<Record<string, number> | null>(null);
-    const [ratesLoading, setRatesLoading] = useState(true);
-    const [ratesUnavailable, setRatesUnavailable] = useState(false);
     const { speak, stop, isSpeaking } = useTTS();
     const assistancePhrase = getOrderAssistancePhrase(menuData.detectedLanguage);
     const assistanceButtonLabels = ORDER_ASSISTANCE_BUTTON_LABELS[uiLanguage] || ORDER_ASSISTANCE_BUTTON_LABELS[TargetLanguage.ChineseTW]!;
@@ -116,75 +113,12 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
     const serviceAmount = totalPrice * (serviceRate / 100);
     const finalPrice = totalPrice + taxAmount + serviceAmount;
 
-    const availableCurrencies = useMemo(() => {
-        const priority = ['TWD', 'JPY', 'USD', 'EUR', 'GBP', 'CNY', 'HKD', 'KRW', 'THB', 'SGD', 'AUD', 'CAD'];
-        const codes = currencyRates
-            ? [...Object.keys(currencyRates).filter(code => Number(currencyRates[code]) > 0), defaultTargetCurrency, originalCurrency]
-            : [defaultTargetCurrency, originalCurrency];
-        return [...new Set(codes.map(code => code.toUpperCase()))].sort((a, b) => {
-            const aPriority = priority.indexOf(a);
-            const bPriority = priority.indexOf(b);
-            if (aPriority >= 0 || bPriority >= 0) {
-                if (aPriority < 0) return 1;
-                if (bPriority < 0) return -1;
-                return aPriority - bPriority;
-            }
-            return a.localeCompare(b);
-        });
-    }, [currencyRates, defaultTargetCurrency, originalCurrency]);
-
-    const selectedExchangeRate = useMemo(() => {
-        if (selectedCurrency === originalCurrency) return 1;
-        if (!currencyRates) return menuData.exchangeRate;
-
-        const defaultTargetRateInTwd = currencyRates[defaultTargetCurrency];
-        const inferredOriginalRateInTwd = defaultTargetRateInTwd && menuData.exchangeRate > 0
-            ? menuData.exchangeRate * defaultTargetRateInTwd
-            : undefined;
-        const originalRateInTwd = currencyRates[originalCurrency] || inferredOriginalRateInTwd;
-        const selectedRateInTwd = currencyRates[selectedCurrency];
-
-        if (!originalRateInTwd || !selectedRateInTwd) {
-            return selectedCurrency === defaultTargetCurrency ? menuData.exchangeRate : 0;
-        }
-        return originalRateInTwd / selectedRateInTwd;
-    }, [currencyRates, defaultTargetCurrency, menuData.exchangeRate, originalCurrency, selectedCurrency]);
-
+    const { originalCurrency, targetCurrency: selectedCurrency, exchangeRate: selectedExchangeRate } = menuData;
+    const formatOriginal = useMemo(() => amountFormatter(originalCurrency), [originalCurrency]);
+    const formatConverted = useMemo(() => amountFormatter(selectedCurrency), [selectedCurrency]);
     const finalConverted = finalPrice * selectedExchangeRate;
-
-    useEffect(() => {
-        setSelectedCurrency(defaultTargetCurrency);
-    }, [defaultTargetCurrency]);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        setRatesLoading(true);
-        setRatesUnavailable(false);
-
-        fetch('/api/rates', { signal: controller.signal })
-            .then(response => {
-                if (!response.ok) throw new Error('Unable to load exchange rates');
-                return response.json();
-            })
-            .then(data => {
-                if (!data?.success || !data.rates) throw new Error(data?.error || 'Unable to load exchange rates');
-                setCurrencyRates(data.rates as Record<string, number>);
-            })
-            .catch(error => {
-                if (error instanceof DOMException && error.name === 'AbortError') return;
-                console.error('Currency selector rates error:', error);
-                setRatesUnavailable(true);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setRatesLoading(false);
-            });
-
-        return () => controller.abort();
-    }, []);
-
-    // Split Calculations
-    const splitPriceOriginal = Math.ceil(finalPrice / personCount);
-    const splitPriceConverted = Math.ceil(finalConverted / personCount);
+    const splitPriceOriginal = formatOriginal(finalPrice / personCount);
+    const splitPriceConverted = formatConverted(finalConverted / personCount);
 
     // Identify most expensive item
     const mostExpensiveItem = cartItems.reduce((prev, current) =>
@@ -261,7 +195,7 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                         <div className="space-y-3 mb-6">
                             {cartItems.map(({ item, quantity }) => {
                                 const lineTotalOriginal = item.price * quantity;
-                                const lineTotalConverted = (lineTotalOriginal * selectedExchangeRate).toFixed(0);
+                                const lineTotalConverted = formatConverted(lineTotalOriginal * selectedExchangeRate);
                                 return (
                                     <div key={item.id} className="flex justify-between items-start text-sm">
                                         <div className="flex gap-2 items-start">
@@ -275,7 +209,7 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                                         {!hidePrice && (
                                             <div className="text-right">
                                                 <span className="font-bold text-black block">
-                                                    {lineTotalOriginal.toFixed(0)}
+                                                    {formatOriginal(lineTotalOriginal)}
                                                 </span>
                                                 <span className="text-[10px] text-gray-400 block font-bold">
                                                     ≈ {lineTotalConverted} {selectedCurrency}
@@ -299,18 +233,18 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                                 <>
                                     <div className="flex justify-between items-center text-sm mb-1">
                                         <span className="font-bold text-gray-500 uppercase">Subtotal</span>
-                                        <span className="font-bold">{totalPrice}</span>
+                                        <span className="font-bold">{formatOriginal(totalPrice)}</span>
                                     </div>
                                     {taxRate > 0 && (
                                         <div className="flex justify-between items-center text-xs mb-1">
                                             <span className="text-gray-500 uppercase">Tax ({taxRate}%)</span>
-                                            <span>{taxAmount.toFixed(0)}</span>
+                                            <span>{formatOriginal(taxAmount)}</span>
                                         </div>
                                     )}
                                     {serviceRate > 0 && (
                                         <div className="flex justify-between items-center text-xs mb-1">
                                             <span className="text-gray-500 uppercase">Service ({serviceRate}%)</span>
-                                            <span>{serviceAmount.toFixed(0)}</span>
+                                            <span>{formatOriginal(serviceAmount)}</span>
                                         </div>
                                     )}
 
@@ -320,7 +254,7 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                                             <span className="font-bold text-black uppercase text-sm">Total</span>
                                             <span className="text-[10px] text-gray-500">{menuData.originalCurrency}</span>
                                         </div>
-                                        <span className="font-black text-3xl text-black">{finalPrice.toFixed(0)}</span>
+                                        <span className="font-black text-3xl text-black">{formatOriginal(finalPrice)}</span>
                                     </div>
 
                                     <div className="flex justify-between items-center gap-2 bg-black text-white p-2 rounded-lg">
@@ -329,17 +263,17 @@ export const OrderSummary: React.FC<OrderSummaryProps> = ({
                                             <select
                                                 id="receipt-currency"
                                                 value={selectedCurrency}
-                                                onChange={event => setSelectedCurrency(event.target.value)}
-                                                disabled={ratesLoading || ratesUnavailable}
+                                                onChange={event => currency.change(originalCurrency, event.target.value)}
+                                                disabled={!currency.ready || !currency.canConvert(originalCurrency)}
                                                 aria-label="Select display currency"
                                                 className="max-w-[86px] rounded border border-white/30 bg-black px-1 py-0.5 text-xs font-black text-white outline-none disabled:opacity-70"
                                             >
-                                                {availableCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
+                                                {currency.codes.map(code => <option disabled={!currency.canConvert(code)} key={code} value={code}>{code}</option>)}
                                             </select>
                                         </label>
-                                        <span className="font-black text-xl">≈ {finalConverted.toFixed(0)}</span>
+                                        <span className="font-black text-xl">≈ {formatConverted(finalConverted)}</span>
                                     </div>
-                                    {ratesUnavailable && (
+                                    {currency.failed && (
                                         <p className="mt-1 text-right text-[9px] font-bold text-gray-500">匯率暫時無法更新，沿用原本幣別</p>
                                     )}
                                 </>

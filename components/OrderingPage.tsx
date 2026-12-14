@@ -1,3 +1,4 @@
+import { amountFormatter, type CurrencyControls } from '../hooks/useMenuCurrency';
 import React, { useState, useMemo, useEffect } from 'react';
 import { ArrowLeft, Minus, Plus, AlertTriangle, Filter, X, Check, Zap, Volume2, MessageCircle, LayoutGrid, List, Share2 } from 'lucide-react';
 import { MenuItem, MenuData, Cart, TargetLanguage, CartItem, MenuOption } from '../types';
@@ -30,6 +31,7 @@ const FILTER_TRANSLATIONS: Record<string, { title: string; desc: string; apply: 
 
 interface OrderingPageProps {
     menuData: MenuData;
+    currency: CurrencyControls;
     cart: Cart;
     combinedCart: Cart;
     companionOrderEntries: CompanionOrderEntry[];
@@ -49,6 +51,7 @@ interface OrderingPageProps {
 
 export const OrderingPage: React.FC<OrderingPageProps> = ({
     menuData,
+    currency,
     cart,
     combinedCart,
     companionOrderEntries,
@@ -88,6 +91,11 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
         setViewMode(next);
         localStorage.setItem('menuViewMode', next);
     };
+
+    const formatConverted = useMemo(() => amountFormatter(menuData.targetCurrency), [menuData.targetCurrency]);
+    const chinese = targetLang === TargetLanguage.ChineseTW || targetLang === TargetLanguage.ChineseHK;
+    const currencyNames = useMemo(() => typeof Intl.DisplayNames === 'function'
+        ? new Intl.DisplayNames(chinese ? 'zh-Hant' : undefined, { type: 'currency' }) : null, [chinese]);
 
     // Calculate totals
     const cartValues = Object.values(combinedCart) as CartItem[];
@@ -228,6 +236,41 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                     </button>
                 </div>
 
+                {!hidePrice && (
+                    <div className="px-3 pb-1">
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                            {(['originalCurrency', 'targetCurrency'] as const).map((field, index) => (
+                                <React.Fragment key={field}>
+                                    {index === 1 && <span aria-hidden="true" style={{ color: 'var(--brand-primary)' }}>→</span>}
+                                    <label className="min-w-0 flex flex-col px-2 py-1 rounded-xl" style={{ background: 'var(--glass-bg)', border: '1px solid var(--glass-border)' }}>
+                                        <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                            {index === 0 ? (chinese ? '菜單原幣' : 'Menu currency') : (chinese ? '換算幣別' : 'Convert to')}
+                                        </span>
+                                        <select className="w-full min-w-0 bg-transparent text-base font-bold truncate"
+                                            style={{ color: 'var(--text-primary)' }}
+                                            value={menuData[field]} disabled={!currency.ready}
+                                            onChange={event => {
+                                                const code = event.target.value;
+                                                if (index === 0) currency.change(code, currency.canConvert(menuData.targetCurrency) ? menuData.targetCurrency : code);
+                                                else currency.change(menuData.originalCurrency, code);
+                                            }}>
+                                            {currency.codes.map(code => (
+                                                <option key={code} value={code} className="bg-white text-black"
+                                                    disabled={!currency.canConvert(code) || (index === 1 && !currency.canConvert(menuData.originalCurrency))}>
+                                                    {code}{currencyNames && /^[A-Z]{3}$/.test(code) ? ' · ' + currencyNames.of(code) : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                </React.Fragment>
+                            ))}
+                        </div>
+                        {currency.failed && <button type="button" className="py-2 text-xs underline" onClick={currency.retry}>
+                            {chinese ? '匯率更新失敗，點此重試' : 'Rates unavailable. Retry'}
+                        </button>}
+                    </div>
+                )}
+
                 <div className="flex overflow-x-auto hide-scrollbar px-2 py-2 gap-2">
                     {categories.map(cat => (
                         <button key={cat} onClick={() => scrollToCategory(cat)}
@@ -255,7 +298,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                     const myQuantity = cart[item.id]?.quantity || 0;
                                     const companionQuantity = companionQuantityByItem.get(item.id) || 0;
                                     const quantity = combinedCart[item.id]?.quantity ?? myQuantity;
-                                    const convertedPrice = (item.price * menuData.exchangeRate).toFixed(0);
+                                    const convertedPrice = formatConverted(item.price * menuData.exchangeRate);
 
                                     return (
                                         <motion.div
@@ -347,7 +390,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                     const myQuantity = cart[item.id]?.quantity || 0;
                                     const companionQuantity = companionQuantityByItem.get(item.id) || 0;
                                     const quantity = combinedCart[item.id]?.quantity ?? myQuantity;
-                                    const convertedPrice = (item.price * menuData.exchangeRate).toFixed(0);
+                                    const convertedPrice = formatConverted(item.price * menuData.exchangeRate);
 
                                     return (
                                         <motion.div
@@ -536,7 +579,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                     <>
                                         <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-tertiary)' }}>Est. Final Total</span>
                                         <div className="flex items-baseline gap-1">
-                                            <span className="text-2xl font-extrabold" style={{ color: 'var(--text-primary)' }}>{finalTotalConverted.toFixed(0)}</span>
+                                            <span className="text-2xl font-extrabold" style={{ color: 'var(--text-primary)' }}>{formatConverted(finalTotalConverted)}</span>
                                             <span className="text-sm font-bold" style={{ color: 'var(--brand-primary)' }}>{menuData.targetCurrency}</span>
                                         </div>
                                         {(taxRate > 0 || serviceRate > 0) && (
@@ -628,7 +671,7 @@ export const OrderingPage: React.FC<OrderingPageProps> = ({
                                 {!hidePrice ? (
                                     <div>
                                         <div className="text-xl font-extrabold" style={{ color: 'var(--text-primary)' }}>
-                                            {(selectedItem.price * menuData.exchangeRate).toFixed(0)}
+                                            {formatConverted(selectedItem.price * menuData.exchangeRate)}
                                             <span className="text-xs ml-1" style={{ color: 'var(--brand-primary)' }}>{menuData.targetCurrency}</span>
                                         </div>
                                         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>

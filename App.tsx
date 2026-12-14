@@ -7,6 +7,7 @@ import { Capacitor } from '@capacitor/core';
 // Components
 import { WelcomeScreen, AppBottomNav } from './components/WelcomeScreen';
 import { RecordsPage } from './components/RecordsPage';
+import { useMenuCurrency } from './hooks/useMenuCurrency';
 import { OrderingPage } from './components/OrderingPage';
 import { OrderSummary } from './components/OrderSummary';
 import { HistoryPage } from './components/HistoryPage';
@@ -213,7 +214,8 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppState>('welcome');
   const [recordsInitialTab, setRecordsInitialTab] = useState<'receipts' | 'instant'>('receipts');
   const [cart, setCart] = useState<Cart>({});
-  const [menuData, setMenuData] = useState<MenuData | null>(null);
+  const [rawMenu, setMenuData] = useState<MenuData | null>(null);
+  const { menuData, currency, resetCurrency } = useMenuCurrency(rawMenu);
   const [uiLang, setUiLang] = useState<TargetLanguage>(TargetLanguage.ChineseTW);
   const [scanLocation, setScanLocation] = useState<GeoLocation | undefined>(undefined);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
@@ -834,6 +836,7 @@ const App: React.FC = () => {
     setPendingMenuThumbnail('');
     setPendingSavedMenuId(null);
 
+    resetCurrency();
     let mergedData: MenuData | null = null;
     let completedPages = 0;
     let firstThumbnail = '';
@@ -1420,6 +1423,7 @@ const App: React.FC = () => {
       const res = await fetch(`/api/menu-cache/${id}`);
       const data = await res.json();
       if (data.success && data.menu) {
+        resetCurrency();
         setMenuData({
           items: data.menu.menu_data.items || [],
           originalCurrency: data.menu.original_currency,
@@ -1441,6 +1445,7 @@ const App: React.FC = () => {
 
   // ⭐ 從菜單庫載入菜單
   const handleLoadFromLibrary = (savedMenu: SavedMenu) => {
+    resetCurrency();
     setMenuData(savedMenu.menuData);
     setCart({});
     setScanLocation(savedMenu.location);
@@ -1597,6 +1602,7 @@ const App: React.FC = () => {
         {currentView === 'ordering' && menuData && (
           <motion.div key="ordering" {...pageVariants} className="h-full">
             <OrderingPage
+              currency={currency}
               menuData={menuData}
               cart={cart}
               combinedCart={combinedMenuCart}
@@ -1625,6 +1631,7 @@ const App: React.FC = () => {
         {currentView === 'summary' && menuData && (
           <motion.div key="summary" initial={{ opacity: 0, y: "100%" }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: "100%" }} className="h-full absolute inset-0 z-50">
             <OrderSummary
+              currency={currency}
               cart={combinedMenuCart}
               companionOrderEntries={companionOrders.entries}
               menuData={menuData}
